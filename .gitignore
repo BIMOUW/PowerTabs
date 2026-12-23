@@ -2,3 +2,5 @@ target/
 gen/
 dist/
 *.key
+tests/hasil/
+__pycache__/

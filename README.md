@@ -3,11 +3,14 @@
 <p align="center">PowerShell dengan tab seperti browser, dibuat untuk yang membuka banyak folder dan banyak sesi Claude Code sekaligus.<br>
 <em>A browser-style tabbed PowerShell for Windows, with session restore and Claude Code support.</em></p>
 
+<p align="center"><a href="https://github.com/BIMOUW/PowerTabs/releases/latest/download/PowerTabs-Setup.exe"><img src="docs/unduh.svg" width="320" alt="Download untuk Windows"></a><br>
+<sub>Langsung mengunduh file setup versi terbaru · Windows 10/11 64-bit · gratis</sub></p>
+
 ![Tampilan utama](docs/utama.png)
 
 ## Unduh
 
-Ambil `PowerTabs-Setup.exe` di halaman [Releases](../../releases/latest), lalu jalankan. Tidak perlu hak admin.
+**[Download PowerTabs-Setup.exe](https://github.com/BIMOUW/PowerTabs/releases/latest/download/PowerTabs-Setup.exe)**, lalu jalankan. Tidak perlu hak admin. Versi lama dan catatan rilis ada di halaman [Releases](../../releases).
 
 - Versi 0.3.0 ke atas memperbarui dirinya sendiri. Dari versi sebelumnya, pasang file setup terbaru satu kali.
 - Butuh Windows 10/11 64-bit. WebView2 diunduh otomatis kalau belum ada.
@@ -129,6 +132,7 @@ cargo run --release                                  # jalankan
 | `src/updates.rs` | Pembaruan otomatis |
 | `ui/` | Tampilan, tanpa framework dan tanpa langkah build |
 | `installer.nsh` | Tambahan untuk installer |
+| `tests/` | Tes otomatis: `python tests/run.py` |
 
 `rilis.ps1` butuh kunci tanda tangan. Untuk versi sendiri, buat dengan `npx @tauri-apps/cli@2 signer generate`, lalu ganti `pubkey` dan `endpoints` di `tauri.conf.json`.
 
