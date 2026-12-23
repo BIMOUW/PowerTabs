@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const COLORS = ['#7db7ff', '#ffb37a', '#8fe0a8', '#f59ac0', '#c4a7ff', '#7fe0dc', '#ffe08a', '#ff9a90'];
 // Yang disimpan ke disk. Grup = satu folder; tab selalu berada di grup foldernya.
 let state = { groups: [], active: 'new', favorites: [], recents: [], closed: [], fontSize: 14, restore: true, previous: null,
-  themeId: 'navy', themes: [], font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
+  themeId: 'navy', themes: [], layouts: [], font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
 let claudeDirs = [];
 const live = new Map(); // tab.id -> terminal yang sedang hidup
 const PAGES = { new: 'Tab baru', history: 'History', theme: 'Tema' };
@@ -64,7 +64,7 @@ function saveNow() {
 
 /* ---------- Tab ---------- */
 // claude: false = PowerShell, true = percakapan baru, string = lanjutkan ID itu
-function openTab(cwd, claude) {
+function createTab(cwd, claude) {
   cwd = cwd.length > 3 ? cwd.replace(/[\\/]+$/, '') : cwd;
   let g = state.groups.find((x) => key(x.cwd) === key(cwd));
   if (!g) {
@@ -75,31 +75,33 @@ function openTab(cwd, claude) {
   const t = { id: crypto.randomUUID(), name: '', claudeId: claude ? (typeof claude === 'string' ? claude : crypto.randomUUID()) : null, now: cwd };
   g.tabs.push(t);
   state.recents = [cwd, ...state.recents.filter((p) => key(p) !== key(cwd))].slice(0, 30);
+  return t;
+}
+function openTab(cwd, claude) {
+  const t = createTab(cwd, claude);
   pages.delete('new');
   activate(t.id);
-  return t;
 }
 
 function activate(id) {
-  const old = live.get(state.active);
-  if (old && state.active !== id) { old.webgl?.dispose(); old.webgl = null; }
   closeFind(false);
   state.active = id;
   if (PAGES[id]) pages.add(id);
   const t = findTab(id);
-  if (t) {
-    groupOf(id).collapsed = false;
-    const l = live.get(id);
-    if (l) l.waiting = false;
+  if (t) groupOf(id).collapsed = false;
+  const shown = shownTabs();
+  for (const [k, l] of live) {
+    if (shown.includes(k)) l.waiting = false;
+    else if (l.webgl) { l.webgl.dispose(); l.webgl = null; }
   }
-  for (const [k, l] of live) l.pane.hidden = k !== id;
   $('newtab').hidden = id !== 'new';
   $('history').hidden = id !== 'history';
   $('theme').hidden = id !== 'theme';
   if (previewing) setPreview(null);
   render();
   renderChrome();
-  if (t) { wake(t); live.get(id).term.focus(); }
+  layoutStage();
+  if (t) { for (const k of shown) wake(findTab(k)); live.get(id).term.focus(); }
   else if (id === 'history') openHistory();
   else if (id === 'theme') openTheme();
   else { renderNewTab(); $('address').focus(); }
@@ -121,8 +123,12 @@ async function closeTab(id) {
   state.closed = [{ cwd: g.cwd, tab: { ...t, name: t.name || (t.claudeId && l?.title) || '' }, at: Date.now() }, ...state.closed].slice(0, 100);
   g.tabs = g.tabs.filter((x) => x !== t);
   if (!g.tabs.length) state.groups = state.groups.filter((x) => x !== g);
+  const mates = layoutOf(id) ? leaves(layoutOf(id).root).map((x) => x.tab).filter((x) => x && x !== id) : [];
+  const wasShown = isShown(id);
+  detach(id);
   if (l) { live.delete(id); stop(l); l.term.dispose(); l.pane.remove(); }
-  if (state.active === id) activate((flat[i + 1] || flat[i - 1])?.id || 'new');
+  if (state.active === id) activate(mates[0] || (flat[i + 1] || flat[i - 1])?.id || 'new');
+  else if (wasShown) activate(state.active);
   else { render(); save(); }
 }
 
@@ -208,7 +214,15 @@ function wake(t) {
       if (term.hasSelection()) copy(term);
       else paste(term);
     });
+    // Klik di salah satu bagian layar terbagi menjadikannya tab aktif.
+    term.textarea.addEventListener('focus', () => {
+      if (state.active === t.id || !isShown(t.id)) return;
+      closeFind(false);
+      state.active = t.id;
+      render(); renderChrome(); save();
+    });
     live.set(t.id, l);
+    layoutStage();
     l.fit.fit();
     start(t, l);
   } else {
@@ -292,10 +306,11 @@ function refit(l) {
   }
 }
 let fitTimer;
-new ResizeObserver(() => {
+function fitSoon() {
   clearTimeout(fitTimer);
-  fitTimer = setTimeout(() => { const l = live.get(state.active); if (l) refit(l); }, 60);
-}).observe($('stage'));
+  fitTimer = setTimeout(() => { for (const id of shownTabs()) { const l = live.get(id); if (l) refit(l); } }, 60);
+}
+new ResizeObserver(fitSoon).observe($('stage'));
 
 const copy = (term) => { invoke('clipboard_write', { text: term.getSelection() }).catch(toast); term.clearSelection(); };
 const paste = (term) => invoke('clipboard_read').then((s) => { if (s) term.paste(s); }, toast);
@@ -321,7 +336,7 @@ function terminalKey(e, t, l) {
 
 /* ---------- Status: bekerja (output mengalir) dan menunggu kamu ---------- */
 function needsYou(t, l) {
-  if (state.active === t.id && focused) return;
+  if (isShown(t.id) && focused) return;
   l.waiting = true;
   if (!focused) win.requestUserAttention(2);
   render();
@@ -340,8 +355,10 @@ setInterval(() => {
 }, 500);
 win.onFocusChanged(({ payload }) => {
   focused = payload;
-  const l = live.get(state.active);
-  if (focused && l?.waiting) { l.waiting = false; render(); }
+  if (!focused) return;
+  const seen = shownTabs().map((id) => live.get(id)).filter((l) => l?.waiting);
+  for (const l of seen) l.waiting = false;
+  if (seen.length) render();
 });
 
 /* ---------- Gambar tab strip ---------- */
@@ -363,6 +380,7 @@ function render() {
       el('span', { className: 'label' }, PAGES[id]), closeBtn()));
   }
   strip.classList.toggle('crowded', allTabs().length * 180 + state.groups.length * 110 > innerWidth - 260);
+  labelTiles();
   const n = allTabs().filter((t) => live.get(t.id)?.waiting).length;
   $('waiting').hidden = !n;
   $('waiting').textContent = `${n} menunggu kamu`;
@@ -376,7 +394,7 @@ function render() {
 const closeBtn = () => el('button', { className: 'x glyph', ariaLabel: 'Tutup tab', tabIndex: -1 }, '\uE8BB');
 function tabEl(t) {
   const l = live.get(t.id);
-  const cls = ['tab', t.id === state.active && 'active', !l && 'asleep', l?.working && 'working', l?.waiting && 'waiting', drag?.moved && drag.id === t.id && 'dragging'];
+  const cls = ['tab', t.id === state.active && 'active', view() && isShown(t.id) && 'shown', !l && 'asleep', l?.working && 'working', l?.waiting && 'waiting', drag?.moved && drag.id === t.id && 'dragging'];
   const e = el('div', { className: cls.filter(Boolean).join(' '), title: `${label(t)}\n${t.now}`, data: { tab: t.id } },
     el('span', { className: 'kind' + (t.claudeId ? ' claude' : '') }, t.claudeId ? '✳' : '>_'),
     el('span', { className: 'label' }, label(t)), closeBtn());
@@ -403,19 +421,34 @@ function rename(id) {
   input.focus(); input.select();
 }
 
-/* Drag: geser tab di dalam grupnya; lewat ke grup lain berarti memindahkan seluruh grup. */
+/* Seret: di strip mengurutkan tab (atau seluruh grup); ke layar menempelkannya di sisi/pojok. */
 let drag = null;
 const hit = (e, sel) => document.elementFromPoint(e.clientX, e.clientY)?.closest(sel);
+function grab(e, id) {
+  drag = { id, x: e.clientX, y: e.clientY, moved: false, zone: null };
+  e.preventDefault();
+}
 $('strip').addEventListener('pointerdown', (e) => {
   const tab = e.target.closest('.tab');
-  if (!tab || e.target.closest('.x, input') || e.button !== 0) return;
-  drag = { id: tab.dataset.tab, x: e.clientX, moved: false };
-  if (state.active !== drag.id) activate(drag.id);
-  e.preventDefault();
+  if (tab && !e.target.closest('.x, input') && e.button === 0) grab(e, tab.dataset.tab);
+});
+$('tiles').addEventListener('pointerdown', (e) => {
+  const head = e.target.closest('.head');
+  if (head && !e.target.closest('button') && e.button === 0) grab(e, head.dataset.head);
 });
 addEventListener('pointermove', (e) => {
-  if (!drag || PAGES[drag.id] || (!drag.moved && Math.abs(e.clientX - drag.x) < 8)) return;
+  if (!drag || PAGES[drag.id] || (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8)) return;
   drag.moved = true;
+  const ghost = $('ghost');
+  drag.zone = null;
+  if (e.clientY > $('stage').getBoundingClientRect().top) {
+    ghost.hidden = false;
+    ghost.textContent = label(findTab(drag.id));
+    ghost.style.transform = `translate(${e.clientX + 12}px, ${e.clientY + 12}px)`;
+    drag.zone = showDrop(e, drag.id);
+    return;
+  }
+  hideDrop();
   const over = hit(e, '.tab');
   if (!over || over.dataset.tab === drag.id || PAGES[over.dataset.tab]) return;
   const a = groupOf(drag.id), b = groupOf(over.dataset.tab), r = over.getBoundingClientRect();
@@ -427,7 +460,18 @@ addEventListener('pointermove', (e) => {
   list.splice(to, 0, ...list.splice(from, 1));
   render(); save();
 });
-addEventListener('pointerup', () => { if (drag) { const m = drag.moved; drag = null; if (m) render(); } });
+function endDrag(ok) {
+  if (!drag) return;
+  const { id, moved, zone } = drag;
+  drag = null;
+  hideDrop();
+  if (!ok) return render();
+  if (zone) dock(id, zone.leaf, zone.where);
+  else if (state.active !== id) activate(id);
+  else { render(); live.get(id)?.term.focus(); }
+}
+addEventListener('pointerup', () => endDrag(true));
+addEventListener('pointercancel', () => endDrag(false));
 $('strip').addEventListener('click', (e) => {
   const chip = e.target.closest('.chip'), x = e.target.closest('.x');
   if (x) closeTab(x.closest('.tab').dataset.tab);
@@ -463,6 +507,9 @@ addEventListener('contextmenu', (e) => {
     menu(e.clientX, e.clientY, [
       ['Ganti nama', () => rename(id), 'F2'],
       ['Mulai ulang', () => restart(id)], null,
+      ['Taruh di kiri', () => dockWhole(id, 'left')],
+      ['Taruh di kanan', () => dockWhole(id, 'right')],
+      ...(layoutOf(id) ? [['Keluarkan dari layar terbagi', () => undock(id)]] : []), null,
       ['PowerShell baru di folder ini', () => openTab(cwd, false)],
       ['Claude baru di folder ini', () => openTab(cwd, true)], null,
       ['Tutup tab', () => closeTab(id), 'Ctrl+Shift+W'],
@@ -701,6 +748,9 @@ addEventListener('keydown', (e) => {
   if ($('ask').open) return;
   const c = e.ctrlKey && !e.altKey, s = e.shiftKey;
   let run;
+  if (drag && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return endDrag(false); }
+  const arrow = e.ctrlKey && e.altKey && { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (arrow && view()) { e.preventDefault(); e.stopImmediatePropagation(); return focusSide(...arrow); }
   if (c && e.key === 'Tab') run = () => step(s ? -1 : 1);
   else if (c && !s && e.code === 'KeyT') run = () => activate('new');
   else if (c && s) run = {
@@ -756,6 +806,7 @@ function playSplash() {
     state.previous = state.groups;
     state.groups = [];
   }
+  checkLayouts();
   if (!PAGES[state.active] && !findTab(state.active)) state.active = 'new';
   applyTheme();
   await document.fonts.ready;

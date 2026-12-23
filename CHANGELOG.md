@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 - 2026-12-23
+
+### Ditambahkan
+- Layar terbagi: seret tab ke sisi atau pojok untuk menampilkan beberapa terminal sekaligus.
+- Pemilih tab untuk bagian yang masih kosong.
+- Tombol tata letak dengan enam susunan siap pakai.
+- Ctrl+Alt+panah untuk pindah antar bagian.
+
+### Diubah
+- Tab menjadi aktif saat klik dilepas, bukan saat ditekan, supaya bisa diseret ke layar.
+
 ## 0.1.1 - 2026-12-23
 
 ### Ditambahkan

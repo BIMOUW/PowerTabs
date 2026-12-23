@@ -26,6 +26,18 @@ Ketik sebagian nama folder, nama tab, atau path lengkap. **Enter** membuka Power
 
 ![Address bar](docs/address-bar.png)
 
+### Layar terbagi
+Lihat beberapa tab sekaligus, seperti Snap di Windows 11.
+
+- Seret tab ke sisi atau pojok layar. Bayangan menunjukkan posisinya sebelum dilepas.
+- Bagian yang masih kosong menampilkan daftar tab untuk dipilih.
+- Geser garis pembatas untuk mengubah ukuran, klik dua kali untuk sama besar.
+- Seret judul satu bagian ke tengah bagian lain untuk bertukar tempat.
+- Tombol tata letak di toolbar: dua kolom, dua baris, satu besar dua kecil, empat kotak, atau tiga kolom.
+- Susunannya ikut dipulihkan saat aplikasi dibuka lagi.
+
+![Layar terbagi](docs/layar-terbagi.png)
+
 ### Tahu tab mana yang menunggu
 Ikon tab berdenyut selama ada pekerjaan berjalan. Saat tab di belakang selesai, tombol kuning **menunggu kamu** muncul; klik untuk langsung ke sana. Ikon di taskbar ikut berkedip kalau jendela sedang tidak dipakai.
 
@@ -73,6 +85,7 @@ Kursor terminal berubah bentuk menjadi logo, lalu membesar menjadi jendela aplik
 | Ctrl+Shift+T | Buka lagi tab yang ditutup |
 | Ctrl+Tab / Ctrl+Shift+Tab | Tab berikutnya / sebelumnya |
 | Ctrl+1 sampai Ctrl+8, Ctrl+9 | Tab ke-n, tab terakhir |
+| Ctrl+Alt+panah | Pindah antar bagian di layar terbagi |
 | Ctrl+Shift+A | Ke address bar |
 | Ctrl+Shift+J | Lompat ke tab yang menunggu |
 | Ctrl+Shift+H | History |

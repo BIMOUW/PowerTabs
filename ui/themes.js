@@ -146,8 +146,7 @@ function openTheme() {
 function applyFont() {
   const o = { fontFamily: fontStack(), fontSize: state.fontSize, cursorStyle: state.cursorStyle, cursorBlink: state.cursorBlink };
   for (const l of live.values()) Object.assign(l.term.options, o);
-  const l = live.get(state.active);
-  if (l) refit(l);
+  fitSoon();
   if (!$('theme').hidden) drawSample();
   save();
 }

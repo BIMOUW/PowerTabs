@@ -36,6 +36,7 @@
     <div id="suggest" hidden></div>
   </div>
   <button id="browse" class="icon glyph" title="Pilih folder" aria-label="Pilih folder">&#xE8B7;</button>
+  <button id="layouts" class="icon glyph" title="Tata letak layar" aria-label="Tata letak layar">&#xF57E;</button>
   <button id="menu" class="icon glyph" title="Menu" aria-label="Menu">&#xE712;</button>
 </nav>
 <div id="bookmarks" hidden></div>
@@ -43,9 +44,13 @@
   <section id="newtab" class="page" hidden></section>
   <section id="history" class="page" hidden></section>
   <section id="theme" class="page" hidden></section>
+  <div id="tiles"></div>
+  <div id="dock" hidden></div>
+  <div id="dropbox" hidden></div>
   <div id="find" hidden><input placeholder="Cari di tab ini" aria-label="Cari di tab ini"><button class="icon glyph" aria-label="Tutup pencarian">&#xE711;</button></div>
 </main>
 <div id="ctx" hidden></div>
+<div id="ghost" hidden></div>
 <div id="toast" role="status" hidden></div>
 <dialog id="ask"><p></p><div><button value="no">Batal</button><button value="yes" class="primary"></button></div></dialog>
 <script src="vendor/xterm.js"></script>
@@ -56,5 +61,6 @@
 <script src="vendor/addon-unicode11.js"></script>
 <script src="themes.js"></script>
 <script src="app.js"></script>
+<script src="split.js"></script>
 </body>
 </html>
