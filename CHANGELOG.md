@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 - 2026-12-23
+
+### Ditambahkan
+- Pembaruan otomatis: versi baru diunduh di belakang, lalu muncul notifikasi untuk memasangnya. Semua tab kembali setelah diperbarui.
+- Pembaruan diperiksa tanda tangan digitalnya sebelum dipasang.
+- Menu **Cek pembaruan** dan saklar **Perbarui otomatis**.
+- Pemberitahuan dengan tautan daftar perubahan setelah aplikasi diperbarui.
+
+Versi 0.2.0 dan sebelumnya belum punya fitur ini, jadi perlu memasang 0.3.0 secara manual satu kali.
+
 ## 0.2.0 - 2026-12-23
 
 ### Ditambahkan

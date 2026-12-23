@@ -1,6 +1,6 @@
 [package]
 name = "powertabs"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "PowerShell dengan tab seperti browser"
 license = "MIT"
@@ -12,6 +12,7 @@ tauri-build = { version = "2.8", features = [] }
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls"] }
 portable-pty = "0.9"
 arboard = { version = "3", default-features = false }
 serde = { version = "1", features = ["derive"] }

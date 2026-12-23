@@ -9,6 +9,7 @@
 
 Ambil `PowerTabs-Setup.exe` di halaman [Releases](../../releases/latest), lalu jalankan. Tidak perlu hak admin.
 
+- Versi 0.3.0 ke atas memperbarui dirinya sendiri. Dari versi sebelumnya, pasang file setup terbaru satu kali.
 - Butuh Windows 10/11 64-bit. WebView2 diunduh otomatis kalau belum ada.
 - File setup belum ditandatangani secara digital, jadi SmartScreen bisa memberi peringatan: pilih **More info**, lalu **Run anyway**.
 - Claude Code opsional. Tanpa itu, PowerTabs tetap jalan sebagai terminal PowerShell.
@@ -71,6 +72,11 @@ Kursor terminal berubah bentuk menjadi logo, lalu membesar menjadi jendela aplik
 
 ![Animasi splash](docs/splash.gif)
 
+### Pembaruan otomatis
+PowerTabs mengecek versi baru saat dibuka dan tiap 4 jam, mengunduhnya di belakang, lalu memberi tahu di pojok kanan bawah. Klik **Pasang sekarang** dan aplikasi terbuka lagi dengan semua tab. Setiap pembaruan bertanda tangan digital dan ditolak kalau tidak cocok. Bisa dimatikan dari menu.
+
+![Notifikasi pembaruan](docs/pembaruan.png)
+
 ### Lain-lain
 - Pencarian di dalam terminal, link yang bisa dibuka dengan Ctrl+klik, perbesar dan perkecil huruf.
 - Salin dan tempel dengan Ctrl+C/Ctrl+V atau klik kanan.
@@ -96,7 +102,7 @@ Kursor terminal berubah bentuk menjadi logo, lalu membesar menjadi jendela aplik
 
 ## Data dan privasi
 
-PowerTabs tidak mengirim data ke mana pun. Yang disimpan hanya susunan tab, bookmark, dan pengaturan, di `%APPDATA%\id.powertabs.desktop\state.json`. Isi layar terminal sengaja tidak disimpan karena bisa memuat password. Daftar History dibaca langsung dari `%USERPROFILE%\.claude\projects`.
+PowerTabs tidak mengirim data apa pun tentang kamu. Satu-satunya koneksi keluar adalah mengecek dan mengunduh pembaruan dari GitHub, dan itu bisa dimatikan. Yang disimpan hanya susunan tab, bookmark, dan pengaturan, di `%APPDATA%\id.powertabs.desktop\state.json`. Isi layar terminal sengaja tidak disimpan karena bisa memuat password. Daftar History dibaca langsung dari `%USERPROFILE%\.claude\projects`.
 
 ## Batasan yang diketahui
 
@@ -111,7 +117,7 @@ Butuh [Rust](https://rustup.rs) dan Node.js.
 
 ```powershell
 cargo run --release                                  # jalankan
-npx @tauri-apps/cli@2 build --bundles nsis           # buat file setup
+.\rilis.ps1                                          # buat file setup bertanda tangan
 ```
 
 | Bagian | Isi |
@@ -120,8 +126,11 @@ npx @tauri-apps/cli@2 build --bundles nsis           # buat file setup
 | `src/folders.rs` | Folder dan history Claude Code |
 | `src/shell.ps1` | Pelacak folder dan percakapan di tiap tab |
 | `src/main.rs` | Penyimpanan sesi, clipboard, autostart |
+| `src/updates.rs` | Pembaruan otomatis |
 | `ui/` | Tampilan, tanpa framework dan tanpa langkah build |
 | `installer.nsh` | Tambahan untuk installer |
+
+`rilis.ps1` butuh kunci tanda tangan. Untuk versi sendiri, buat dengan `npx @tauri-apps/cli@2 signer generate`, lalu ganti `pubkey` dan `endpoints` di `tauri.conf.json`.
 
 Set `POWERTABS_DATA` ke folder lain untuk mencoba tanpa menyentuh sesi asli.
 

@@ -139,3 +139,11 @@ dialog .primary { background: var(--wait); border-color: var(--wait); color: var
 .mini.tb { flex-direction: column; } .mini i { flex: 1; border-radius: 3px; background: var(--line); } button:hover .mini i { background: var(--work); }
 button > .mini.lr > :first-child { flex: var(--r) 1 0; } button > .mini.lr > :last-child { flex: calc(1 - var(--r)) 1 0; }
 @media (prefers-reduced-motion: reduce) { #dropbox { transition: none; } }
+#notice { position: fixed; z-index: 45; right: 16px; bottom: 16px; width: 380px; max-width: calc(100vw - 32px); display: flex; gap: 12px; padding: 14px 34px 4px 14px; background: var(--pop); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 34px #0009; animation: notice .22s ease-out; }
+#notice img { flex: none; align-self: flex-start; } #notice p { margin: 3px 0 0; color: var(--muted); }
+#notice .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 10px; }
+#notice .x { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 6px; font-size: 9px; } #notice .x:hover { background: var(--line); }
+.go.primary { background: var(--wait); border-color: var(--wait); color: var(--onwait); font-weight: 600; }
+.badge { position: relative; } .badge::after { content: ""; position: absolute; right: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); }
+@keyframes notice { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { #notice { animation: none; } }

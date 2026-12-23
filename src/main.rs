@@ -2,6 +2,7 @@
 
 mod folders;
 mod pty;
+mod updates;
 
 use std::{fs, io::Write, os::windows::process::CommandExt, path::PathBuf};
 use tauri::{AppHandle, Manager};
@@ -120,6 +121,8 @@ fn main() {
         }));
     }
     app.plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Pending::default())
         .manage(pty::Sessions::default())
         .invoke_handler(tauri::generate_handler![
             load_state,
@@ -138,6 +141,8 @@ fn main() {
             pty::pty_resize,
             pty::pty_ack,
             pty::pty_close,
+            updates::update_fetch,
+            updates::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("PowerTabs gagal dijalankan");

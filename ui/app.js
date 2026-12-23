@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const COLORS = ['#7db7ff', '#ffb37a', '#8fe0a8', '#f59ac0', '#c4a7ff', '#7fe0dc', '#ffe08a', '#ff9a90'];
 // Yang disimpan ke disk. Grup = satu folder; tab selalu berada di grup foldernya.
 let state = { groups: [], active: 'new', favorites: [], recents: [], closed: [], fontSize: 14, restore: true, previous: null,
-  themeId: 'navy', themes: [], layouts: [], font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
+  themeId: 'navy', themes: [], layouts: [], autoUpdate: true, font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
 let claudeDirs = [];
 const live = new Map(); // tab.id -> terminal yang sedang hidup
 const PAGES = { new: 'Tab baru', history: 'History', theme: 'Tema' };
@@ -544,6 +544,7 @@ $('menu').onclick = async () => {
   const r = $('menu').getBoundingClientRect();
   const auto = await invoke('autostart_get').catch(() => false);
   menu(r.right - 280, r.bottom + 4, [
+    ...(updateReady ? [[`Pasang pembaruan ${updateReady}`, installUpdate], null] : []),
     ['Tab baru', () => activate('new'), 'Ctrl+T'],
     ['History', () => activate('history'), 'Ctrl+Shift+H'],
     ['Buka lagi tab yang ditutup', () => reopenClosed(), 'Ctrl+Shift+T'],
@@ -557,7 +558,13 @@ $('menu').onclick = async () => {
       toast(state.restore ? 'Semua tab akan kembali saat PowerTabs dibuka' : 'PowerTabs akan mulai dari tab baru');
     }],
     [(auto ? '✓ ' : '') + 'Buka otomatis saat Windows nyala', () => invoke('autostart_set', { on: !auto })
-      .then(() => toast(auto ? 'Buka otomatis dimatikan' : 'PowerTabs akan terbuka saat Windows nyala'), toast)],
+      .then(() => toast(auto ? 'Buka otomatis dimatikan' : 'PowerTabs akan terbuka saat Windows nyala'), toast)], null,
+    [(state.autoUpdate ? '✓ ' : '') + 'Perbarui otomatis', () => {
+      state.autoUpdate = !state.autoUpdate;
+      save();
+      toast(state.autoUpdate ? 'Pembaruan akan diunduh otomatis' : 'Pembaruan otomatis dimatikan');
+    }],
+    ['Cek pembaruan', () => checkUpdate(true), state.version],
   ]);
 };
 function zoom(d) {
@@ -802,7 +809,9 @@ function playSplash() {
 
 (async () => {
   try { state = { ...state, ...(await invoke('load_state') || {}) }; } catch (e) { toast('Sesi lama gagal dibaca: ' + e); }
-  if (!state.restore && state.groups.length) {
+  const resume = state.restore || state.resumeOnce;
+  delete state.resumeOnce;
+  if (!resume && state.groups.length) {
     state.previous = state.groups;
     state.groups = [];
   }
@@ -812,6 +821,7 @@ function playSplash() {
   await document.fonts.ready;
   activate(state.active);
   playSplash();
+  startUpdates();
   claudeDirs = await invoke('claude_folders').catch(() => []);
   renderNewTab();
 })();
