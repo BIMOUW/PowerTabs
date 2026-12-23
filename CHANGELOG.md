@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.1.1 - 2026-12-23
+
+### Ditambahkan
+- File setup Windows dengan uninstaller, shortcut Desktop dan Start Menu.
+
+### Diperbaiki
+- Claude Code dipulihkan dari folder awal tab, bukan dari folder tempat ia dijalankan. Akibatnya pertanyaan "Do you trust this folder" muncul lagi untuk folder yang sudah dipercaya.
+- History untuk tab Claude yang ditutup kini memakai folder yang benar.
+
+## 0.1.0 - 2026-12-23
+
+Versi pertama.
+
+### Ditambahkan
+- Tab bergaya browser: grup otomatis per folder, geser, lipat, ganti nama, buka lagi tab yang ditutup.
+- Address bar untuk mencari folder dan tab, pelengkap path, serta bookmark.
+- Halaman tab baru dengan folder yang terakhir dipakai.
+- Penanda tab yang sedang bekerja dan yang menunggu.
+- Pemulihan sesi yang tahan mati listrik, dengan file cadangan dan saklar on/off.
+- Pelacakan percakapan Claude Code, termasuk yang dijalankan manual.
+- History percakapan Claude Code dan tab yang ditutup.
+- Tema interaktif: 11 tema bawaan, editor warna, tema acak, font dan kursor, salin/tempel kode tema.
+- Logo dan splash dengan animasi morph.
+- Opsi buka otomatis saat Windows nyala.

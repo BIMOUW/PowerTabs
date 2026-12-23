@@ -1,0 +1,46 @@
+{
+  "productName": "PowerTabs",
+  "version": "0.1.1",
+  "identifier": "id.powertabs.desktop",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "PowerTabs",
+        "width": 1240,
+        "height": 780,
+        "minWidth": 560,
+        "minHeight": 360,
+        "decorations": false,
+        "backgroundColor": "#0a1a30",
+        "theme": "Dark",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "publisher": "PowerTabs",
+    "shortDescription": "PowerShell dengan tab seperti browser",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer.nsh"
+      }
+    }
+  }
+}

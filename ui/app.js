@@ -1,0 +1,766 @@
+'use strict';
+const { invoke, Channel } = window.__TAURI__.core;
+const win = window.__TAURI__.window.getCurrentWindow();
+const $ = (id) => document.getElementById(id);
+
+const COLORS = ['#7db7ff', '#ffb37a', '#8fe0a8', '#f59ac0', '#c4a7ff', '#7fe0dc', '#ffe08a', '#ff9a90'];
+// Yang disimpan ke disk. Grup = satu folder; tab selalu berada di grup foldernya.
+let state = { groups: [], active: 'new', favorites: [], recents: [], closed: [], fontSize: 14, restore: true, previous: null,
+  themeId: 'navy', themes: [], font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
+let claudeDirs = [];
+const live = new Map(); // tab.id -> terminal yang sedang hidup
+const PAGES = { new: 'Tab baru', history: 'History', theme: 'Tema' };
+const pages = new Set(); // halaman (bukan terminal) yang sedang terbuka
+let renaming = null;
+let quitting = false;
+let focused = true;
+
+const key = (p) => p.replace(/[\\/]+$/, '').toLowerCase();
+const base = (p) => p.split(/[\\/]/).filter(Boolean).pop() || p;
+const allTabs = () => state.groups.flatMap((g) => g.tabs);
+const findTab = (id) => allTabs().find((t) => t.id === id);
+const groupOf = (id) => state.groups.find((g) => g.tabs.some((t) => t.id === id));
+const current = () => findTab(state.active);
+
+function el(tag, props = {}, ...children) {
+  const { data, ...rest } = props;
+  const e = Object.assign(document.createElement(tag), rest);
+  if (data) Object.assign(e.dataset, data);
+  e.append(...children);
+  return e;
+}
+
+let toastTimer;
+function toast(msg) {
+  $('toast').textContent = msg;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500);
+}
+
+function ask(text, yes) {
+  const d = $('ask');
+  d.querySelector('p').textContent = text;
+  d.querySelector('.primary').textContent = yes;
+  d.returnValue = 'no';
+  d.showModal();
+  d.querySelector('.primary').focus();
+  return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); });
+}
+for (const b of $('ask').querySelectorAll('button')) b.onclick = () => $('ask').close(b.value);
+
+/* ---------- Simpan sesi: antre supaya tulisan tidak pernah saling salip ---------- */
+let saveTimer, saving = Promise.resolve();
+function save() {
+  if (quitting) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 250);
+}
+function saveNow() {
+  clearTimeout(saveTimer);
+  saving = saving.then(() => invoke('save_state', { state })).catch((e) => toast('Sesi gagal disimpan: ' + e));
+  return saving;
+}
+
+/* ---------- Tab ---------- */
+// claude: false = PowerShell, true = percakapan baru, string = lanjutkan ID itu
+function openTab(cwd, claude) {
+  cwd = cwd.length > 3 ? cwd.replace(/[\\/]+$/, '') : cwd;
+  let g = state.groups.find((x) => key(x.cwd) === key(cwd));
+  if (!g) {
+    const used = state.groups.map((x) => x.color);
+    const color = COLORS.find((c) => !used.includes(c)) || COLORS[state.groups.length % COLORS.length];
+    state.groups.push(g = { cwd, name: '', color, collapsed: false, tabs: [] });
+  }
+  const t = { id: crypto.randomUUID(), name: '', claudeId: claude ? (typeof claude === 'string' ? claude : crypto.randomUUID()) : null, now: cwd };
+  g.tabs.push(t);
+  state.recents = [cwd, ...state.recents.filter((p) => key(p) !== key(cwd))].slice(0, 30);
+  pages.delete('new');
+  activate(t.id);
+  return t;
+}
+
+function activate(id) {
+  const old = live.get(state.active);
+  if (old && state.active !== id) { old.webgl?.dispose(); old.webgl = null; }
+  closeFind(false);
+  state.active = id;
+  if (PAGES[id]) pages.add(id);
+  const t = findTab(id);
+  if (t) {
+    groupOf(id).collapsed = false;
+    const l = live.get(id);
+    if (l) l.waiting = false;
+  }
+  for (const [k, l] of live) l.pane.hidden = k !== id;
+  $('newtab').hidden = id !== 'new';
+  $('history').hidden = id !== 'history';
+  $('theme').hidden = id !== 'theme';
+  if (previewing) setPreview(null);
+  render();
+  renderChrome();
+  if (t) { wake(t); live.get(id).term.focus(); }
+  else if (id === 'history') openHistory();
+  else if (id === 'theme') openTheme();
+  else { renderNewTab(); $('address').focus(); }
+  save();
+}
+
+async function closeTab(id) {
+  if (PAGES[id]) {
+    const next = allTabs().at(-1)?.id || 'new';
+    if (id === next) return;
+    pages.delete(id);
+    return state.active === id ? activate(next) : render();
+  }
+  const l = live.get(id);
+  if (l?.working && !(await ask('Tab ini masih bekerja. Tutup sekarang?', 'Tutup tab'))) return;
+  const g = groupOf(id);
+  if (!g) return;
+  const flat = allTabs(), i = flat.findIndex((t) => t.id === id), t = flat[i];
+  state.closed = [{ cwd: g.cwd, tab: { ...t, name: t.name || (t.claudeId && l?.title) || '' }, at: Date.now() }, ...state.closed].slice(0, 100);
+  g.tabs = g.tabs.filter((x) => x !== t);
+  if (!g.tabs.length) state.groups = state.groups.filter((x) => x !== g);
+  if (l) { live.delete(id); stop(l); l.term.dispose(); l.pane.remove(); }
+  if (state.active === id) activate((flat[i + 1] || flat[i - 1])?.id || 'new');
+  else { render(); save(); }
+}
+
+function reopenClosed(c = state.closed[0]) {
+  if (!c) return toast('Belum ada tab yang ditutup');
+  state.closed = state.closed.filter((x) => x !== c);
+  let g = state.groups.find((x) => key(x.cwd) === key(c.cwd));
+  if (!g) state.groups.push(g = { cwd: c.cwd, name: '', color: COLORS[state.groups.length % COLORS.length], collapsed: false, tabs: [] });
+  g.tabs.push(c.tab);
+  activate(c.tab.id);
+}
+
+function restorePrevious() {
+  for (const old of state.previous) {
+    const g = state.groups.find((x) => key(x.cwd) === key(old.cwd));
+    if (g) g.tabs.push(...old.tabs); else state.groups.push(old);
+  }
+  const first = state.previous[0].tabs[0].id;
+  state.previous = null;
+  pages.delete('new');
+  activate(first);
+}
+
+function step(d) {
+  const ids = allTabs().map((t) => t.id);
+  ids.push(...pages);
+  if (ids.length) activate(ids[(ids.indexOf(state.active) + d + ids.length) % ids.length]);
+}
+
+function nextWaiting() {
+  const t = allTabs().find((x) => live.get(x.id)?.waiting);
+  if (t) activate(t.id);
+}
+
+/* ---------- Terminal ---------- */
+function stop(l) {
+  l.run++;
+  if (l.pty) invoke('pty_close', { id: l.pty });
+  l.pty = null;
+}
+
+function wake(t) {
+  let l = live.get(t.id);
+  if (!l) {
+    const pane = el('div', { className: 'pane' });
+    $('stage').append(pane);
+    const term = new Terminal({
+      ...termOptions(), fontFamily: fontStack(), fontSize: state.fontSize,
+      scrollback: 10000, cursorStyle: state.cursorStyle, cursorBlink: state.cursorBlink, allowProposedApi: true, windowsPty: { backend: 'conpty', buildNumber: 26100 },
+    });
+    l = { term, pane, run: 0, pty: null, input: '', sending: false, working: false, waiting: false, burst: 0, last: 0, quietUntil: 0, title: '' };
+    l.fit = new FitAddon.FitAddon();
+    l.search = new SearchAddon.SearchAddon();
+    term.loadAddon(l.fit);
+    term.loadAddon(l.search);
+    term.loadAddon(new Unicode11Addon.Unicode11Addon());
+    term.unicode.activeVersion = '11';
+    term.loadAddon(new WebLinksAddon.WebLinksAddon((e, url) => {
+      if (e.ctrlKey) invoke('open_url', { url }).catch(toast);
+      else toast('Ctrl+klik untuk membuka link');
+    }));
+    term.open(pane);
+    term.attachCustomKeyEventHandler((e) => terminalKey(e, t, l));
+    term.onData((d) => {
+      l.quietUntil = Date.now() + 400;
+      if (l.dead) { if (d === '\r') start(t, l); return; }
+      send(l, d);
+    });
+    term.onBell(() => needsYou(t, l));
+    term.onTitleChange((s) => {
+      const clean = s.replace(/^[^\p{L}\p{N}]+/u, '');
+      const title = /powershell/i.test(clean) ? '' : clean;
+      if (title !== l.title) { l.title = title; render(); }
+    });
+    term.parser.registerOscHandler(7770, (s) => {
+      const cut = s.indexOf(';'), what = s.slice(0, cut), value = s.slice(cut + 1);
+      if (what === 'cwd') t.now = value;
+      if (what === 'claude') { t.claudeId = value || null; if (!value) l.title = ''; }
+      render(); renderChrome(); save();
+      return true;
+    });
+    pane.addEventListener('contextmenu', () => {
+      if (term.hasSelection()) copy(term);
+      else paste(term);
+    });
+    live.set(t.id, l);
+    l.fit.fit();
+    start(t, l);
+  } else {
+    refit(l);
+  }
+  if (!l.webgl) {
+    try {
+      l.webgl = new WebglAddon.WebglAddon();
+      l.webgl.onContextLoss(() => { l.webgl?.dispose(); l.webgl = null; });
+      l.term.loadAddon(l.webgl);
+    } catch { l.webgl = null; } // tanpa GPU: xterm memakai renderer DOM
+  }
+}
+
+async function start(t, l) {
+  stop(l);
+  const run = l.run;
+  Object.assign(l, { dead: false, input: '', working: false, waiting: false, burst: 0, quietUntil: Date.now() + 5000 });
+  let unacked = 0;
+  const output = new Channel();
+  output.onmessage = (m) => {
+    if (run !== l.run) return;
+    if (m && typeof m.exit === 'number') return exited(t, l, m.exit);
+    const bytes = new Uint8Array(m);
+    l.term.write(bytes, () => {
+      unacked += bytes.length;
+      if (unacked > 131072 && l.pty) { invoke('pty_ack', { id: l.pty, bytes: unacked }); unacked = 0; }
+    });
+    const now = Date.now();
+    if (now < l.quietUntil) return;
+    if (now - l.last > 2000) l.burst = now;
+    l.last = now;
+  };
+  // t.now = folder pada prompt terakhir, jadi juga folder tempat `claude` dijalankan.
+  // Claude harus dilanjutkan dari sana, bukan dari folder awal tab.
+  const home = groupOf(t.id).cwd;
+  let cwd = t.now || home;
+  if (cwd !== home && !(await invoke('dir_exists', { path: cwd }))) cwd = home;
+  if (run !== l.run) return;
+  try {
+    const id = await invoke('pty_open', { cwd, claudeId: t.claudeId, cols: l.term.cols, rows: l.term.rows, output });
+    if (run !== l.run) return invoke('pty_close', { id });
+    l.pty = id;
+    invoke('pty_resize', { id, cols: l.term.cols, rows: l.term.rows });
+    flush(l);
+  } catch (e) {
+    l.dead = true;
+    l.term.writeln(`\x1b[91m${e}\x1b[0m\r\nTekan Enter untuk mencoba lagi.`);
+  }
+  render();
+}
+
+function exited(t, l, code) {
+  l.pty = null;
+  l.working = false;
+  if (code === 0) return closeTab(t.id);
+  l.dead = true;
+  l.term.writeln(`\r\n\x1b[93mPowerShell berhenti (kode ${code}). Tekan Enter untuk membuka lagi.\x1b[0m`);
+  render();
+}
+
+// Satu kiriman pada satu waktu, supaya urutan ketikan terjaga.
+function send(l, data) { l.input += data; flush(l); }
+async function flush(l) {
+  if (l.sending || !l.pty) return;
+  l.sending = true;
+  while (l.input && l.pty) {
+    const data = l.input;
+    l.input = '';
+    try { await invoke('pty_write', { id: l.pty, data }); } catch (e) { toast('Input gagal dikirim: ' + e); }
+  }
+  l.sending = false;
+}
+
+function refit(l) {
+  const { cols, rows } = l.term;
+  l.fit.fit();
+  if (l.pty && (cols !== l.term.cols || rows !== l.term.rows)) {
+    l.quietUntil = Date.now() + 1500;
+    invoke('pty_resize', { id: l.pty, cols: l.term.cols, rows: l.term.rows });
+  }
+}
+let fitTimer;
+new ResizeObserver(() => {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => { const l = live.get(state.active); if (l) refit(l); }, 60);
+}).observe($('stage'));
+
+const copy = (term) => { invoke('clipboard_write', { text: term.getSelection() }).catch(toast); term.clearSelection(); };
+const paste = (term) => invoke('clipboard_read').then((s) => { if (s) term.paste(s); }, toast);
+
+function terminalKey(e, t, l) {
+  if (e.ctrlKey && !e.altKey && e.code === 'KeyC' && (e.shiftKey || l.term.hasSelection())) {
+    if (e.type === 'keydown' && l.term.hasSelection()) copy(l.term);
+    e.preventDefault();
+    return false;
+  }
+  if (e.ctrlKey && !e.altKey && e.code === 'KeyV') {
+    if (e.type === 'keydown') paste(l.term);
+    e.preventDefault();
+    return false;
+  }
+  if (t.claudeId && e.key === 'Enter' && e.shiftKey) { // baris baru di Claude Code
+    if (e.type === 'keydown') send(l, '\x1b\r');
+    e.preventDefault();
+    return false;
+  }
+  return true;
+}
+
+/* ---------- Status: bekerja (output mengalir) dan menunggu kamu ---------- */
+function needsYou(t, l) {
+  if (state.active === t.id && focused) return;
+  l.waiting = true;
+  if (!focused) win.requestUserAttention(2);
+  render();
+}
+setInterval(() => {
+  const now = Date.now();
+  let changed = false;
+  for (const [id, l] of live) {
+    const working = !!l.pty && now - l.last < 2000 && l.last - l.burst > 1500;
+    if (working === l.working) continue;
+    l.working = working;
+    changed = true;
+    if (!working && l.last - l.burst > 3000) needsYou(findTab(id), l);
+  }
+  if (changed) render();
+}, 500);
+win.onFocusChanged(({ payload }) => {
+  focused = payload;
+  const l = live.get(state.active);
+  if (focused && l?.waiting) { l.waiting = false; render(); }
+});
+
+/* ---------- Gambar tab strip ---------- */
+const label = (t) => t.name || live.get(t.id)?.title || (t.claudeId ? 'Claude' : key(t.now) === key(groupOf(t.id).cwd) ? 'PowerShell' : base(t.now));
+
+function render() {
+  if (renaming) return;
+  const strip = $('strip');
+  strip.replaceChildren(...state.groups.map((g) => {
+    const box = el('div', { className: 'group' });
+    box.style.setProperty('--g', g.color);
+    box.append(el('button', { className: 'chip', title: `${g.cwd}\nKlik untuk lipat/buka`, data: { group: g.cwd } },
+      (g.name || base(g.cwd)) + (g.collapsed ? ` (${g.tabs.length})` : '')));
+    if (!g.collapsed) for (const t of g.tabs) box.append(tabEl(t));
+    return box;
+  }));
+  for (const id of pages) {
+    strip.append(el('div', { className: 'tab' + (state.active === id ? ' active' : ''), data: { tab: id } },
+      el('span', { className: 'label' }, PAGES[id]), closeBtn()));
+  }
+  strip.classList.toggle('crowded', allTabs().length * 180 + state.groups.length * 110 > innerWidth - 260);
+  const n = allTabs().filter((t) => live.get(t.id)?.waiting).length;
+  $('waiting').hidden = !n;
+  $('waiting').textContent = `${n} menunggu kamu`;
+  if (render.shown !== state.active) {
+    render.shown = state.active;
+    strip.querySelector('.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }
+  const t = current();
+  win.setTitle(t ? `${label(t)} - ${base(groupOf(t.id).cwd)}` : 'PowerTabs');
+}
+const closeBtn = () => el('button', { className: 'x glyph', ariaLabel: 'Tutup tab', tabIndex: -1 }, '\uE8BB');
+function tabEl(t) {
+  const l = live.get(t.id);
+  const cls = ['tab', t.id === state.active && 'active', !l && 'asleep', l?.working && 'working', l?.waiting && 'waiting', drag?.moved && drag.id === t.id && 'dragging'];
+  const e = el('div', { className: cls.filter(Boolean).join(' '), title: `${label(t)}\n${t.now}`, data: { tab: t.id } },
+    el('span', { className: 'kind' + (t.claudeId ? ' claude' : '') }, t.claudeId ? '✳' : '>_'),
+    el('span', { className: 'label' }, label(t)), closeBtn());
+  e.setAttribute('role', 'tab');
+  e.setAttribute('aria-selected', t.id === state.active);
+  return e;
+}
+
+function rename(id) {
+  const t = findTab(id), box = document.querySelector(`[data-tab="${id}"] .label`);
+  if (!t || !box) return;
+  const input = el('input', { value: label(t), ariaLabel: 'Nama tab' });
+  renaming = id;
+  const done = (ok) => {
+    if (renaming !== id) return;
+    renaming = null;
+    if (ok) t.name = input.value.trim();
+    render(); save();
+    live.get(state.active)?.term.focus();
+  };
+  input.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
+  input.onblur = () => done(true);
+  box.replaceWith(input);
+  input.focus(); input.select();
+}
+
+/* Drag: geser tab di dalam grupnya; lewat ke grup lain berarti memindahkan seluruh grup. */
+let drag = null;
+const hit = (e, sel) => document.elementFromPoint(e.clientX, e.clientY)?.closest(sel);
+$('strip').addEventListener('pointerdown', (e) => {
+  const tab = e.target.closest('.tab');
+  if (!tab || e.target.closest('.x, input') || e.button !== 0) return;
+  drag = { id: tab.dataset.tab, x: e.clientX, moved: false };
+  if (state.active !== drag.id) activate(drag.id);
+  e.preventDefault();
+});
+addEventListener('pointermove', (e) => {
+  if (!drag || PAGES[drag.id] || (!drag.moved && Math.abs(e.clientX - drag.x) < 8)) return;
+  drag.moved = true;
+  const over = hit(e, '.tab');
+  if (!over || over.dataset.tab === drag.id || PAGES[over.dataset.tab]) return;
+  const a = groupOf(drag.id), b = groupOf(over.dataset.tab), r = over.getBoundingClientRect();
+  const [list, from, to] = a === b
+    ? [a.tabs, a.tabs.findIndex((t) => t.id === drag.id), a.tabs.findIndex((t) => t.id === over.dataset.tab)]
+    : [state.groups, state.groups.indexOf(a), state.groups.indexOf(b)];
+  const mid = r.left + r.width / 2;
+  if (from < to ? e.clientX < mid : e.clientX > mid) return;
+  list.splice(to, 0, ...list.splice(from, 1));
+  render(); save();
+});
+addEventListener('pointerup', () => { if (drag) { const m = drag.moved; drag = null; if (m) render(); } });
+$('strip').addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip'), x = e.target.closest('.x');
+  if (x) closeTab(x.closest('.tab').dataset.tab);
+  if (chip) {
+    const g = state.groups.find((v) => v.cwd === chip.dataset.group);
+    g.collapsed = !g.collapsed;
+    render(); save();
+  }
+});
+$('strip').addEventListener('dblclick', (e) => { const tab = hit(e, '.tab'); if (tab && !hit(e, '.x')) rename(tab.dataset.tab); });
+$('strip').addEventListener('auxclick', (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) closeTab(tab.dataset.tab); });
+$('strip').addEventListener('wheel', (e) => { $('strip').scrollLeft += e.deltaY; }, { passive: true });
+
+/* ---------- Menu ---------- */
+function menu(x, y, items) {
+  const box = $('ctx');
+  box.replaceChildren(...items.map((i) => {
+    if (!i) return el('hr');
+    const b = el('button', { onclick: () => { box.hidden = true; i[1](); } }, i[0]);
+    if (i[2]) b.append(el('kbd', {}, i[2]));
+    return b;
+  }));
+  box.hidden = false;
+  box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + 'px';
+  box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + 'px';
+}
+addEventListener('pointerdown', (e) => { if (!e.target.closest('#ctx')) $('ctx').hidden = true; }, true);
+addEventListener('contextmenu', (e) => {
+  if (!e.target.closest('input')) e.preventDefault();
+  const tab = e.target.closest('.tab'), chip = e.target.closest('.chip'), mark = e.target.closest('[data-mark]');
+  if (tab && !PAGES[tab.dataset.tab]) {
+    const id = tab.dataset.tab, cwd = groupOf(id).cwd;
+    menu(e.clientX, e.clientY, [
+      ['Ganti nama', () => rename(id), 'F2'],
+      ['Mulai ulang', () => restart(id)], null,
+      ['PowerShell baru di folder ini', () => openTab(cwd, false)],
+      ['Claude baru di folder ini', () => openTab(cwd, true)], null,
+      ['Tutup tab', () => closeTab(id), 'Ctrl+Shift+W'],
+      ['Tutup tab lain di grup ini', () => closeMany(groupOf(id).tabs.filter((t) => t.id !== id))],
+    ]);
+  } else if (chip) {
+    const g = state.groups.find((v) => v.cwd === chip.dataset.group);
+    menu(e.clientX, e.clientY, [
+      ['PowerShell baru di sini', () => openTab(g.cwd, false)],
+      ['Claude baru di sini', () => openTab(g.cwd, true)], null,
+      ['Ganti warna', () => { g.color = COLORS[(COLORS.indexOf(g.color) + 1) % COLORS.length]; render(); save(); }],
+      ['Tutup semua tab di grup', () => closeMany(g.tabs)],
+    ]);
+  } else if (mark) {
+    menu(e.clientX, e.clientY, [
+      ['Buka PowerShell', () => openTab(mark.dataset.mark, false)],
+      ['Buka Claude', () => openTab(mark.dataset.mark, true)], null,
+      ['Hapus bookmark', () => toggleStar(mark.dataset.mark)],
+    ]);
+  }
+});
+async function closeMany(tabs) { for (const t of [...tabs]) await closeTab(t.id); }
+async function restart(id) {
+  const t = findTab(id), l = live.get(id);
+  if (!t) return;
+  if (l?.working && !(await ask('Tab ini masih bekerja. Mulai ulang sekarang?', 'Mulai ulang'))) return;
+  if (state.active !== id) activate(id);
+  const now = live.get(id);
+  if (now === l) { now.term.reset(); start(t, now); }
+}
+$('menu').onclick = async () => {
+  const r = $('menu').getBoundingClientRect();
+  const auto = await invoke('autostart_get').catch(() => false);
+  menu(r.right - 280, r.bottom + 4, [
+    ['Tab baru', () => activate('new'), 'Ctrl+T'],
+    ['History', () => activate('history'), 'Ctrl+Shift+H'],
+    ['Buka lagi tab yang ditutup', () => reopenClosed(), 'Ctrl+Shift+T'],
+    ['Cari di tab ini', openFind, 'Ctrl+Shift+F'], null,
+    ['Tema dan warna', () => activate('theme')],
+    ['Perbesar huruf', () => zoom(1), 'Ctrl +'],
+    ['Perkecil huruf', () => zoom(-1), 'Ctrl -'], null,
+    [(state.restore ? '✓ ' : '') + 'Lanjutkan sesi terakhir saat dibuka', () => {
+      state.restore = !state.restore;
+      saveNow();
+      toast(state.restore ? 'Semua tab akan kembali saat PowerTabs dibuka' : 'PowerTabs akan mulai dari tab baru');
+    }],
+    [(auto ? '✓ ' : '') + 'Buka otomatis saat Windows nyala', () => invoke('autostart_set', { on: !auto })
+      .then(() => toast(auto ? 'Buka otomatis dimatikan' : 'PowerTabs akan terbuka saat Windows nyala'), toast)],
+  ]);
+};
+function zoom(d) {
+  state.fontSize = d ? Math.min(28, Math.max(8, state.fontSize + d)) : 14;
+  applyFont();
+  if (state.active === 'theme') openTheme();
+}
+
+/* ---------- Address bar, bookmark, halaman tab baru ---------- */
+function folders() {
+  const seen = new Set();
+  return [...state.favorites, ...state.recents, ...claudeDirs].filter((p) => !seen.has(key(p)) && seen.add(key(p)));
+}
+const starred = (p) => state.favorites.some((f) => key(f) === key(p));
+function toggleStar(p) {
+  state.favorites = starred(p) ? state.favorites.filter((f) => key(f) !== key(p)) : [...state.favorites, p];
+  renderChrome(); renderNewTab(); save();
+}
+function renderChrome() {
+  const t = current();
+  if (document.activeElement !== $('address') || t) $('address').value = t ? t.now : '';
+  $('star').hidden = !t;
+  $('restart').disabled = !t;
+  if (t) {
+    const on = starred(t.now);
+    $('star').classList.toggle('on', on);
+    $('star').textContent = on ? '\uE735' : '\uE734';
+  }
+  $('bookmarks').hidden = !state.favorites.length;
+  $('bookmarks').replaceChildren(...state.favorites.map((p) => el('button', {
+    title: `${p}\nKlik: PowerShell. Ctrl+klik: Claude`, data: { mark: p }, onclick: (e) => openTab(p, e.ctrlKey),
+  }, base(p))));
+}
+function folderRow(p) {
+  return el('div', { className: 'row' }, el('b', {}, base(p)), el('span', { className: 'path', title: p }, p),
+    el('button', { className: 'go', onclick: () => openTab(p, false) }, 'PowerShell'),
+    el('button', { className: 'go claude', onclick: () => openTab(p, true) }, 'Claude'),
+    el('button', { className: 'icon glyph', ariaLabel: 'Bookmark', title: 'Bookmark', onclick: () => toggleStar(p) }, starred(p) ? '\uE735' : '\uE734'));
+}
+function renderNewTab() {
+  if ($('newtab').hidden) return;
+  const rest = folders().filter((p) => !starred(p)).slice(0, 14);
+  const parts = [el('img', { src: 'logo.svg', alt: '', width: 52 }), el('h1', {}, 'Mau kerja di folder mana?'), el('p', {}, 'Pilih di bawah, atau ketik nama folder di address bar. Enter membuka PowerShell, Ctrl+Enter membuka Claude.')];
+  if (state.previous) {
+    const n = state.previous.reduce((sum, g) => sum + g.tabs.length, 0);
+    parts.push(el('button', { className: 'go', onclick: restorePrevious }, `Pulihkan sesi terakhir (${n} tab)`));
+  }
+  if (state.favorites.length) parts.push(el('h2', {}, 'Bookmark'), ...state.favorites.map(folderRow));
+  if (rest.length) parts.push(el('h2', {}, 'Terakhir dipakai'), ...rest.map(folderRow));
+  $('newtab').replaceChildren(...parts);
+}
+
+/* ---------- History: percakapan Claude + tab PowerShell yang ditutup ---------- */
+let historyItems = [];
+async function openHistory() {
+  const box = $('history');
+  if (!box.firstChild) {
+    const input = el('input', { placeholder: 'Cari judul atau folder', ariaLabel: 'Cari history', oninput: drawHistory });
+    box.append(el('h1', {}, 'History'), el('p', {}, 'Klik percakapan Claude untuk melanjutkannya, atau tab yang ditutup untuk membukanya lagi.'), input, el('div', { id: 'historyList' }));
+  }
+  box.querySelector('input').focus();
+  const talks = await invoke('claude_history').catch((e) => (toast('History gagal dibaca: ' + e), []));
+  const known = new Set(talks.map((c) => c.id));
+  historyItems = [
+    ...talks.map((c) => ({ ...c, claude: true, open: () => resume(c) })),
+    ...state.closed.filter((c) => !known.has(c.tab.claudeId)).map((c) => ({
+      title: c.tab.name || (c.tab.claudeId ? 'Claude' : 'PowerShell'), cwd: c.tab.now || c.cwd, at: c.at || 0,
+      claude: !!c.tab.claudeId, open: () => reopenClosed(c),
+    })),
+  ].sort((a, b) => b.at - a.at);
+  drawHistory();
+}
+async function resume(c) {
+  const t = allTabs().find((x) => x.claudeId === c.id);
+  if (t) return activate(t.id);
+  if (!(await invoke('dir_exists', { path: c.cwd }))) return toast('Folder sudah tidak ada: ' + c.cwd);
+  openTab(c.cwd, c.id);
+}
+function drawHistory() {
+  const words = $('history').querySelector('input').value.toLowerCase().split(/\s+/).filter(Boolean);
+  const day = (ms) => new Date(ms).toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const today = day(Date.now()), yesterday = day(Date.now() - 864e5);
+  const out = [];
+  let last;
+  for (const h of historyItems) {
+    if (!words.every((w) => `${h.title} ${h.cwd}`.toLowerCase().includes(w))) continue;
+    const d = day(h.at);
+    if (d !== last) out.push(el('h2', {}, d === today ? 'Hari ini' : d === yesterday ? 'Kemarin' : d));
+    last = d;
+    out.push(el('button', { className: 'row', title: `${h.title}\n${h.cwd}`, onclick: h.open },
+      el('time', {}, new Date(h.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })),
+      el('span', { className: 'kind' + (h.claude ? ' claude' : '') }, h.claude ? '✳' : '>_'),
+      el('b', {}, h.title), el('span', { className: 'path' }, base(h.cwd))));
+  }
+  $('historyList').replaceChildren(...(out.length ? out : [el('p', {}, words.length ? 'Tidak ada yang cocok.' : 'Belum ada history.')]));
+}
+
+let picks = [], sel = 0, query = 0;
+async function suggest() {
+  const mine = ++query, q = $('address').value.trim();
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const match = (s) => words.every((w) => s.toLowerCase().includes(w));
+  const out = [];
+  if (/^([a-z]:|\\\\)/i.test(q)) {
+    const [ok, dirs] = await Promise.all([invoke('dir_exists', { path: q }), invoke('list_dirs', { prefix: q })]);
+    if (mine !== query) return;
+    if (ok) out.push({ path: q });
+    out.push(...dirs.filter((d) => key(d) !== key(q)).map((path) => ({ path })));
+  } else {
+    if (q) out.push(...allTabs().filter((t) => match(`${label(t)} ${t.now}`)).slice(0, 6).map((tab) => ({ tab })));
+    const found = folders().filter(match);
+    // Cocok di nama folder lebih relevan daripada cocok di induknya.
+    found.sort((a, b) => match(base(b)) - match(base(a)));
+    const list = found.slice(0, 10).map((path) => ({ path }));
+    if (!current()) out.unshift(...list); else out.push(...list);
+  }
+  picks = out; sel = 0;
+  drawPicks();
+}
+function drawPicks() {
+  const box = $('suggest');
+  box.hidden = !picks.length && !$('address').value.trim();
+  box.replaceChildren(...picks.map((p, i) => {
+    const r = el('div', { className: 'row' + (i === sel ? ' sel' : '') }, ...(p.tab
+      ? [el('b', {}, label(p.tab)), el('span', { className: 'path' }, p.tab.now), el('span', { className: 'path', style: 'flex:none' }, 'Pindah ke tab')]
+      : [el('b', {}, base(p.path)), el('span', { className: 'path' }, p.path)]));
+    r.onpointerdown = (e) => { e.preventDefault(); if (e.button === 0) pick(p, e.ctrlKey); };
+    return r;
+  }), el('div', { className: 'hint' }, picks.length ? 'Enter: PowerShell · Ctrl+Enter: Claude · Tab: lengkapi path' : 'Folder tidak ditemukan. Ketik path lengkap, misalnya D:\\Project'));
+  box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+function hidePicks() { query++; picks = []; $('suggest').hidden = true; }
+function pick(p, claude) {
+  hidePicks();
+  $('address').blur();
+  if (p.tab) activate(p.tab.id); else openTab(p.path, claude);
+}
+$('address').onfocus = () => $('address').select();
+$('address').oninput = suggest;
+$('address').onblur = () => { hidePicks(); renderChrome(); };
+$('address').onkeydown = (e) => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!picks.length) return suggest();
+    sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + picks.length) % picks.length;
+    drawPicks();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (picks[sel]) pick(picks[sel], e.ctrlKey);
+    else if ($('address').value.trim()) suggest();
+  } else if (e.key === 'Tab' && !e.ctrlKey && picks[sel]?.path) {
+    e.preventDefault();
+    $('address').value = picks[sel].path.replace(/\\?$/, '\\');
+    suggest();
+  } else if (e.key === 'Escape') {
+    $('address').blur();
+    live.get(state.active)?.term.focus();
+  }
+};
+$('star').onclick = () => { const t = current(); if (t) toggleStar(t.now); };
+$('browse').onclick = async () => {
+  const dir = await invoke('plugin:dialog|open', { options: { directory: true, title: 'Pilih folder' } }).catch(toast);
+  if (dir) openTab(dir, false);
+};
+$('new').onclick = () => activate('new');
+$('restart').onclick = () => restart(state.active);
+$('waiting').onclick = nextWaiting;
+
+/* ---------- Cari di terminal ---------- */
+const findInput = $('find').querySelector('input');
+function openFind() { if (current()) { $('find').hidden = false; findInput.focus(); findInput.select(); } }
+function closeFind(refocus = true) {
+  if ($('find').hidden) return;
+  $('find').hidden = true;
+  const l = live.get(state.active);
+  l?.search.clearDecorations();
+  if (refocus) l?.term.focus();
+}
+findInput.oninput = () => live.get(state.active)?.search.findPrevious(findInput.value, { incremental: true });
+findInput.onkeydown = (e) => {
+  if (e.key === 'Enter') live.get(state.active)?.search[e.shiftKey ? 'findNext' : 'findPrevious'](findInput.value);
+  if (e.key === 'Escape') closeFind();
+};
+$('find').querySelector('button').onclick = () => closeFind();
+
+/* ---------- Shortcut ---------- */
+addEventListener('keydown', (e) => {
+  if ($('ask').open) return;
+  const c = e.ctrlKey && !e.altKey, s = e.shiftKey;
+  let run;
+  if (c && e.key === 'Tab') run = () => step(s ? -1 : 1);
+  else if (c && !s && e.code === 'KeyT') run = () => activate('new');
+  else if (c && s) run = {
+    KeyT: () => reopenClosed(), KeyH: () => activate('history'), KeyW: () => closeTab(state.active), KeyF: openFind, KeyJ: nextWaiting,
+    KeyA: () => $('address').focus(), Equal: () => zoom(1), Minus: () => zoom(-1),
+  }[e.code];
+  else if (c && /^Digit[1-9]$/.test(e.code)) {
+    const n = +e.code[5], t = n === 9 ? allTabs().at(-1) : allTabs()[n - 1];
+    run = () => t && activate(t.id);
+  } else if (c && (e.code === 'Equal' || e.code === 'NumpadAdd')) run = () => zoom(1);
+  else if (c && (e.code === 'Minus' || e.code === 'NumpadSubtract')) run = () => zoom(-1);
+  else if (c && e.code === 'Digit0') run = () => zoom(0);
+  else if (e.key === 'F2' && !c && !s) run = () => rename(state.active);
+  else if (e.key === 'Escape' && !$('ctx').hidden) run = () => { $('ctx').hidden = true; };
+  if (run) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat || e.key === 'Tab') run(); return; }
+  // Jangan biarkan webview memuat ulang halaman: itu mematikan semua terminal.
+  const inTerm = e.target.closest?.('.xterm');
+  if (!inTerm && (e.key === 'F5' || (c && ['KeyR', 'KeyP', 'KeyF', 'KeyG', 'KeyS', 'KeyU', 'KeyJ'].includes(e.code)))) e.preventDefault();
+}, true);
+
+/* ---------- Jendela ---------- */
+$('min').onclick = () => win.minimize();
+$('max').onclick = () => win.toggleMaximize();
+$('close').onclick = () => win.close();
+win.onCloseRequested(async (e) => {
+  e.preventDefault();
+  const busy = [...live.values()].filter((l) => l.working).length;
+  if (busy && !(await ask(`${busy} tab masih bekerja. Tutup PowerTabs? Semua tab akan kembali saat dibuka lagi.`, 'Tutup'))) return;
+  saveNow();
+  quitting = true;
+  await saving;
+  win.destroy();
+});
+
+// Dimulai setelah tab aktif siap, supaya animasinya tidak tersendat oleh proses loading.
+function playSplash() {
+  const s = $('splash');
+  const skip = () => s.classList.add('skip');
+  s.onanimationend = (e) => {
+    if (e.target !== s) return;
+    s.remove();
+    removeEventListener('keydown', skip, true);
+  };
+  s.onpointerdown = skip;
+  addEventListener('keydown', skip, true);
+  requestAnimationFrame(() => requestAnimationFrame(() => s.classList.add('go')));
+  setTimeout(() => s.remove(), 4000); // jaring pengaman kalau animasi tidak jalan
+}
+
+(async () => {
+  try { state = { ...state, ...(await invoke('load_state') || {}) }; } catch (e) { toast('Sesi lama gagal dibaca: ' + e); }
+  if (!state.restore && state.groups.length) {
+    state.previous = state.groups;
+    state.groups = [];
+  }
+  if (!PAGES[state.active] && !findTab(state.active)) state.active = 'new';
+  applyTheme();
+  await document.fonts.ready;
+  activate(state.active);
+  playSplash();
+  claudeDirs = await invoke('claude_folders').catch(() => []);
+  renderNewTab();
+})();

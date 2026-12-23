@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>PowerTabs</title>
+<link rel="stylesheet" href="vendor/xterm.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="splash.css">
+<script src="boot.js"></script>
+</head>
+<body>
+<div id="splash" aria-hidden="true">
+  <svg viewBox="0 0 256 256">
+    <rect class="tab2" x="142" y="32" width="78" height="70" rx="20" fill="#f2c94c"/>
+    <path class="body"/>
+    <path class="chev" fill="none" stroke="#fff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" d="M62 108L104 146L62 184"/>
+    <rect class="under" x="126" y="172" width="72" height="24" rx="12" fill="#f2c94c"/>
+  </svg>
+  <strong>PowerTabs</strong>
+</div>
+<header id="frame">
+  <div id="strip" role="tablist" aria-label="Tab terbuka"></div>
+  <button id="new" class="icon" title="Tab baru (Ctrl+T)" aria-label="Tab baru">+</button>
+  <div id="drag" data-tauri-drag-region></div>
+  <button id="waiting" hidden title="Lompat ke tab yang menunggu (Ctrl+Shift+J)"></button>
+  <button class="win" id="min" aria-label="Kecilkan">&#xE921;</button>
+  <button class="win" id="max" aria-label="Besarkan">&#xE922;</button>
+  <button class="win close" id="close" aria-label="Tutup">&#xE8BB;</button>
+</header>
+<nav id="toolbar">
+  <button id="restart" class="icon glyph" title="Mulai ulang tab ini" aria-label="Mulai ulang tab ini">&#xE72C;</button>
+  <div id="omni">
+    <input id="address" spellcheck="false" autocomplete="off" aria-label="Cari atau buka folder"
+           placeholder="Cari folder atau tab, atau ketik path seperti D:\Project">
+    <button id="star" class="icon glyph" title="Bookmark folder ini" aria-label="Bookmark folder ini">&#xE734;</button>
+    <div id="suggest" hidden></div>
+  </div>
+  <button id="browse" class="icon glyph" title="Pilih folder" aria-label="Pilih folder">&#xE8B7;</button>
+  <button id="menu" class="icon glyph" title="Menu" aria-label="Menu">&#xE712;</button>
+</nav>
+<div id="bookmarks" hidden></div>
+<main id="stage">
+  <section id="newtab" class="page" hidden></section>
+  <section id="history" class="page" hidden></section>
+  <section id="theme" class="page" hidden></section>
+  <div id="find" hidden><input placeholder="Cari di tab ini" aria-label="Cari di tab ini"><button class="icon glyph" aria-label="Tutup pencarian">&#xE711;</button></div>
+</main>
+<div id="ctx" hidden></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="ask"><p></p><div><button value="no">Batal</button><button value="yes" class="primary"></button></div></dialog>
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
+<script src="vendor/addon-webgl.js"></script>
+<script src="vendor/addon-search.js"></script>
+<script src="vendor/addon-web-links.js"></script>
+<script src="vendor/addon-unicode11.js"></script>
+<script src="themes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

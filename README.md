@@ -1,0 +1,119 @@
+<p align="center"><img src="ui/logo.svg" width="110" alt=""></p>
+<h1 align="center">PowerTabs</h1>
+<p align="center">PowerShell dengan tab seperti browser, dibuat untuk yang membuka banyak folder dan banyak sesi Claude Code sekaligus.<br>
+<em>A browser-style tabbed PowerShell for Windows, with session restore and Claude Code support.</em></p>
+
+![Tampilan utama](docs/utama.png)
+
+## Unduh
+
+Ambil `PowerTabs-Setup.exe` di halaman [Releases](../../releases/latest), lalu jalankan. Tidak perlu hak admin.
+
+- Butuh Windows 10/11 64-bit. WebView2 diunduh otomatis kalau belum ada.
+- File setup belum ditandatangani secara digital, jadi SmartScreen bisa memberi peringatan: pilih **More info**, lalu **Run anyway**.
+- Claude Code opsional. Tanpa itu, PowerTabs tetap jalan sebagai terminal PowerShell.
+
+## Fitur
+
+### Tab seperti browser
+- Tab otomatis dikelompokkan per folder, masing-masing dengan warna sendiri.
+- Geser untuk mengurutkan, klik nama grup untuk melipat, klik dua kali untuk mengganti nama, klik tengah untuk menutup.
+- Tab yang telanjur ditutup bisa dibuka lagi.
+- Klik kanan pada tab, grup, atau bookmark untuk pilihan lain.
+
+### Address bar dan bookmark
+Ketik sebagian nama folder, nama tab, atau path lengkap. **Enter** membuka PowerShell, **Ctrl+Enter** membuka Claude Code, **Tab** melengkapi path. Folder yang pernah dipakai Claude Code langsung muncul sebagai saran.
+
+![Address bar](docs/address-bar.png)
+
+### Tahu tab mana yang menunggu
+Ikon tab berdenyut selama ada pekerjaan berjalan. Saat tab di belakang selesai, tombol kuning **menunggu kamu** muncul; klik untuk langsung ke sana. Ikon di taskbar ikut berkedip kalau jendela sedang tidak dipakai.
+
+### Sesi kembali, termasuk setelah mati listrik
+- Susunan tab ditulis ke disk setiap ada perubahan, dengan file cadangan kalau file utama rusak.
+- Tab PowerShell kembali ke folder terakhir, bukan folder awal.
+- Tab Claude Code melanjutkan percakapan yang sama, termasuk kalau `claude` diketik sendiri.
+- Tab baru menyala saat dibuka, supaya komputer tidak berat di awal.
+- Bisa dimatikan dari menu. Sesi lama tetap bisa dipulihkan dengan satu tombol.
+
+### History
+Percakapan Claude Code dari semua folder dan tab yang pernah ditutup, dikelompokkan per hari dan bisa dicari. Klik untuk melanjutkan.
+
+![History](docs/history.png)
+
+### Tema interaktif
+- 11 tema bawaan, gelap dan terang. Arahkan mouse untuk mengintip di seluruh aplikasi, klik untuk memakai.
+- Klik bagian mana pun di contoh terminal untuk mengganti warnanya. Semua 16 warna ANSI bisa diatur.
+- Tombol **Acak** membuat tema baru yang tetap terbaca.
+- Pilih font, ukuran, bentuk kursor, dan kedipnya.
+- Salin dan tempel kode tema untuk berbagi.
+
+| Navy | Terang |
+|---|---|
+| ![Tema Navy](docs/tema.png) | ![Tema terang](docs/tema-terang.png) |
+
+![Tema Senja](docs/senja.png)
+
+### Splash
+Kursor terminal berubah bentuk menjadi logo, lalu membesar menjadi jendela aplikasi. Klik atau tekan tombol apa saja untuk melewati.
+
+![Animasi splash](docs/splash.gif)
+
+### Lain-lain
+- Pencarian di dalam terminal, link yang bisa dibuka dengan Ctrl+klik, perbesar dan perkecil huruf.
+- Salin dan tempel dengan Ctrl+C/Ctrl+V atau klik kanan.
+- Opsi buka otomatis saat Windows nyala.
+
+## Shortcut
+
+| Tombol | Fungsi |
+|---|---|
+| Ctrl+T | Tab baru |
+| Ctrl+Shift+W | Tutup tab |
+| Ctrl+Shift+T | Buka lagi tab yang ditutup |
+| Ctrl+Tab / Ctrl+Shift+Tab | Tab berikutnya / sebelumnya |
+| Ctrl+1 sampai Ctrl+8, Ctrl+9 | Tab ke-n, tab terakhir |
+| Ctrl+Shift+A | Ke address bar |
+| Ctrl+Shift+J | Lompat ke tab yang menunggu |
+| Ctrl+Shift+H | History |
+| Ctrl+Shift+F | Cari di tab ini |
+| Ctrl + / Ctrl - / Ctrl 0 | Ukuran huruf |
+| F2 | Ganti nama tab |
+| Shift+Enter | Baris baru di Claude Code |
+
+## Data dan privasi
+
+PowerTabs tidak mengirim data ke mana pun. Yang disimpan hanya susunan tab, bookmark, dan pengaturan, di `%APPDATA%\id.powertabs.desktop\state.json`. Isi layar terminal sengaja tidak disimpan karena bisa memuat password. Daftar History dibaca langsung dari `%USERPROFILE%\.claude\projects`.
+
+## Batasan yang diketahui
+
+- Proses yang sedang berjalan dan teks lama di layar tidak ikut kembali setelah aplikasi ditutup.
+- Setelah `/clear` di Claude Code, tab bisa dipulihkan ke percakapan sebelum `/clear`. Percakapan yang baru ada di History.
+- Claude Code selalu bertanya "Do you trust this folder" kalau dijalankan dari folder home (`C:\Users\nama`). Itu [perilaku Claude Code](https://code.claude.com/docs/en/security); jalankan dari folder proyek supaya cukup sekali.
+- Ctrl+T dipakai untuk tab baru, jadi tidak sampai ke program di dalam terminal.
+
+## Build sendiri
+
+Butuh [Rust](https://rustup.rs) dan Node.js.
+
+```powershell
+cargo run --release                                  # jalankan
+npx @tauri-apps/cli@2 build --bundles nsis           # buat file setup
+```
+
+| Bagian | Isi |
+|---|---|
+| `src/pty.rs` | Proses terminal (ConPTY) dan aliran output |
+| `src/folders.rs` | Folder dan history Claude Code |
+| `src/shell.ps1` | Pelacak folder dan percakapan di tiap tab |
+| `src/main.rs` | Penyimpanan sesi, clipboard, autostart |
+| `ui/` | Tampilan, tanpa framework dan tanpa langkah build |
+| `installer.nsh` | Tambahan untuk installer |
+
+Set `POWERTABS_DATA` ke folder lain untuk mencoba tanpa menyentuh sesi asli.
+
+Dibuat dengan [Tauri 2](https://tauri.app), [xterm.js](https://xtermjs.org) (MIT), dan [portable-pty](https://crates.io/crates/portable-pty).
+
+## Lisensi
+
+[MIT](LICENSE). Lisensi xterm.js ada di `ui/vendor/LICENSE-xterm`.

@@ -1,0 +1,25 @@
+/* Kursor terminal -> morph jadi logo -> membesar jadi jendela aplikasi. */
+#splash { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 14px; background: var(--frame); }
+#splash svg { width: 168px; height: 168px; overflow: visible; }
+#splash .body { fill: #f2c94c; d: path("M118 92L124 92Q128 92 130 92L132 92L138 92Q146 92 146 100L146 156Q146 164 138 164L118 164Q110 164 110 156L110 100Q110 92 118 92Z"); }
+#splash .tab2 { opacity: 0; transform: translateY(44px); }
+#splash .chev { stroke-dasharray: 114; stroke-dashoffset: 114; opacity: 0; }
+#splash .under { transform: scaleX(0); transform-origin: 126px 184px; }
+#splash strong { font: 600 26px "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: -.01em; opacity: 0; }
+#splash.go .body { animation: blink .32s steps(1) 1, morph .56s cubic-bezier(.6, 0, .15, 1.12) .32s forwards; }
+#splash.go .tab2 { animation: rise .34s cubic-bezier(.2, .9, .3, 1.2) .74s forwards; }
+#splash.go .chev { animation: draw .28s ease-out .8s forwards; }
+#splash.go .under { animation: grow .22s ease-out 1s forwards; }
+#splash.go strong { animation: show .28s ease-out .9s forwards; }
+#splash.go svg { animation: zoom .42s cubic-bezier(.7, 0, .84, 0) 1.42s forwards; }
+#splash.go { animation: leave .3s ease-in 1.56s forwards; }
+#splash.skip { animation: leave .14s ease-out forwards; }
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes morph { to { fill: #2f6fc4; d: path("M34 24L108 24Q126 24 130 42L134 62L222 62Q246 62 246 86L246 208Q246 232 222 232L34 232Q10 232 10 208L10 48Q10 24 34 24Z"); } }
+@keyframes rise { to { opacity: 1; transform: none; } }
+@keyframes draw { from { opacity: 1; } to { opacity: 1; stroke-dashoffset: 0; } }
+@keyframes grow { to { transform: none; } }
+@keyframes show { from { transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes zoom { to { transform: scale(9); } }
+@keyframes leave { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #splash { display: none; } }
