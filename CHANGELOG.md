@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0 - 2026-12-23
+
+### Ditambahkan
+- Menu **Dukung PowerTabs**: donasi sukarela lewat Saweria atau QRIS. Tidak ada pop-up yang muncul sendiri.
+
 ## 0.3.0 - 2026-12-23
 
 ### Ditambahkan

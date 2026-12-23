@@ -147,3 +147,10 @@ button > .mini.lr > :first-child { flex: var(--r) 1 0; } button > .mini.lr > :la
 .badge { position: relative; } .badge::after { content: ""; position: absolute; right: 5px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--wait); }
 @keyframes notice { from { opacity: 0; transform: translateY(14px); } }
 @media (prefers-reduced-motion: reduce) { #notice { animation: none; } }
+#support { width: 340px; padding: 22px; text-align: center; }
+#support h2 { margin: 0 0 8px; font-size: 18px; } #support p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; }
+#support figure { margin: 0 auto 16px; width: 244px; padding: 10px 12px 12px; background: #fff; border-radius: 12px; } #support img { display: block; }
+#support figcaption { margin: 4px -8px 0; white-space: nowrap; color: #45505e; font-size: 12px; }
+#support .primary { width: 244px; padding: 9px 16px; border-radius: 18px; }
+#support .x { position: absolute; right: 10px; top: 10px; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px; font-size: 10px; } #support .x:hover { background: var(--line); }
+.support-link { display: block; margin: 26px auto 0; padding: 6px 12px; color: var(--muted); font-size: 12px; } .support-link:hover, .support-link:focus-visible { color: var(--text); text-decoration: underline; }

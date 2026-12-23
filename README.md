@@ -114,6 +114,14 @@ PowerTabs tidak mengirim data apa pun tentang kamu. Satu-satunya koneksi keluar 
 - Claude Code selalu bertanya "Do you trust this folder" kalau dijalankan dari folder home (`C:\Users\nama`). Itu [perilaku Claude Code](https://code.claude.com/docs/en/security); jalankan dari folder proyek supaya cukup sekali.
 - Ctrl+T dipakai untuk tab baru, jadi tidak sampai ke program di dalam terminal.
 
+## Dukung PowerTabs
+
+PowerTabs gratis untuk siapa saja. Kalau aplikasinya membantu, kamu bisa ikut mendukung pengembangannya lewat donasi sukarela.
+
+**[Dukung lewat Saweria](https://saweria.co/bimouw)**, atau scan QRIS ini dari aplikasi bank atau e-wallet:
+
+<img src="ui/qris.png" width="220" alt="Kode QRIS untuk donasi ke PowerTabs">
+
 ## Build sendiri
 
 Butuh [Rust](https://rustup.rs) dan Node.js.

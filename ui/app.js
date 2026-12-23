@@ -49,6 +49,12 @@ function ask(text, yes) {
 }
 for (const b of $('ask').querySelectorAll('button')) b.onclick = () => $('ask').close(b.value);
 
+const SUPPORT_URL = 'https://saweria.co/bimouw';
+function openSupport() { $('support').showModal(); $('support').querySelector('.primary').focus(); }
+$('support').querySelector('.x').onclick = () => $('support').close();
+$('support').querySelector('.primary').onclick = () => { invoke('open_url', { url: SUPPORT_URL }).catch(toast); $('support').close(); };
+$('support').onclick = (e) => { if (e.target === $('support')) $('support').close(); }; // klik di luar kotak
+
 /* ---------- Simpan sesi: antre supaya tulisan tidak pernah saling salip ---------- */
 let saveTimer, saving = Promise.resolve();
 function save() {
@@ -564,7 +570,8 @@ $('menu').onclick = async () => {
       save();
       toast(state.autoUpdate ? 'Pembaruan akan diunduh otomatis' : 'Pembaruan otomatis dimatikan');
     }],
-    ['Cek pembaruan', () => checkUpdate(true), state.version],
+    ['Cek pembaruan', () => checkUpdate(true), state.version], null,
+    ['Dukung PowerTabs', openSupport],
   ]);
 };
 function zoom(d) {
@@ -614,6 +621,7 @@ function renderNewTab() {
   }
   if (state.favorites.length) parts.push(el('h2', {}, 'Bookmark'), ...state.favorites.map(folderRow));
   if (rest.length) parts.push(el('h2', {}, 'Terakhir dipakai'), ...rest.map(folderRow));
+  parts.push(el('button', { className: 'support-link', onclick: openSupport }, 'PowerTabs gratis. Dukung pengembangannya'));
   $('newtab').replaceChildren(...parts);
 }
 
@@ -752,7 +760,7 @@ $('find').querySelector('button').onclick = () => closeFind();
 
 /* ---------- Shortcut ---------- */
 addEventListener('keydown', (e) => {
-  if ($('ask').open) return;
+  if (document.querySelector('dialog[open]')) return;
   const c = e.ctrlKey && !e.altKey, s = e.shiftKey;
   let run;
   if (drag && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return endDrag(false); }
