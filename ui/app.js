@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const COLORS = ['#7db7ff', '#ffb37a', '#8fe0a8', '#f59ac0', '#c4a7ff', '#7fe0dc', '#ffe08a', '#ff9a90'];
 // Yang disimpan ke disk. Grup = satu folder; tab selalu berada di grup foldernya.
 let state = { groups: [], active: 'new', favorites: [], recents: [], closed: [], fontSize: 14, restore: true, previous: null,
-  themeId: 'navy', themes: [], layouts: [], autoUpdate: true, font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
+  themeId: 'navy', themes: [], layouts: [], autoUpdate: true, notify: true, font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
 let claudeDirs = [];
 const live = new Map(); // tab.id -> terminal yang sedang hidup
 const PAGES = { new: 'Tab baru', history: 'History', theme: 'Tema' };
@@ -97,7 +97,7 @@ function activate(id) {
   if (t) groupOf(id).collapsed = false;
   const shown = shownTabs();
   for (const [k, l] of live) {
-    if (shown.includes(k)) l.waiting = false;
+    if (shown.includes(k)) { l.waiting = false; clearToast(k, l); }
     else if (l.webgl) { l.webgl.dispose(); l.webgl = null; }
   }
   $('newtab').hidden = id !== 'new';
@@ -131,7 +131,7 @@ async function closeTab(id) {
   const mates = layoutOf(id) ? leaves(layoutOf(id).root).map((x) => x.tab).filter((x) => x && x !== id) : [];
   const wasShown = isShown(id);
   detach(id);
-  if (l) { live.delete(id); stop(l); l.term.dispose(); l.pane.remove(); }
+  if (l) { clearToast(id, l); live.delete(id); stop(l); l.term.dispose(); l.pane.remove(); }
   if (state.active === id) activate(mates[0] || (flat[i + 1] || flat[i - 1])?.id || 'new');
   else if (wasShown) activate(state.active);
   else { render(); save(); }
@@ -356,13 +356,27 @@ function terminalKey(e, t, l) {
 function needsYou(t, l) {
   if (isShown(t.id) && focused) return;
   l.waiting = true;
-  if (!focused) win.requestUserAttention(2);
+  if (!focused) { win.requestUserAttention(2); notifyTab(t, l); }
   render();
 }
+// Hanya untuk status dari hooks: tebakan dari output terlalu sering salah untuk dijadikan notifikasi.
+function notifyTab(t, l) {
+  if (!state.notify || !l.status) return;
+  l.toast = true;
+  const g = groupOf(t.id);
+  invoke('toast_show', { tab: t.id, title: `${g.name || base(g.cwd)}: ${statusText(t)}`, body: label(t) }).catch(() => {});
+}
+function clearToast(id, l) {
+  if (!l.toast) return;
+  l.toast = false;
+  invoke('toast_clear', { tab: id }).catch(() => {});
+}
+window.__TAURI__.event.listen('toast-klik', ({ payload }) => { if (findTab(payload)) activate(payload); });
 // Status pasti dari hooks. Tanpa hooks (l.status null) statusnya ditebak dari output, di bawah.
 function setStatus(t, l, status) {
   l.status = status;
   l.waiting = false;
+  clearToast(t.id, l);
   if (status === 'kerja') l.last = Date.now();
   else l.burst = l.last = 0;
   l.working = status === 'kerja';
@@ -393,8 +407,7 @@ setInterval(() => {
 win.onFocusChanged(({ payload }) => {
   focused = payload;
   if (!focused) return render();
-  const seen = shownTabs().map((id) => live.get(id)).filter((l) => l?.waiting);
-  for (const l of seen) l.waiting = false;
+  for (const id of shownTabs()) { const l = live.get(id); if (l) { l.waiting = false; clearToast(id, l); } }
   render();
 });
 
@@ -596,6 +609,11 @@ $('menu').onclick = async () => {
     }],
     [(auto ? '✓ ' : '') + 'Buka otomatis saat Windows nyala', () => invoke('autostart_set', { on: !auto })
       .then(() => toast(auto ? 'Buka otomatis dimatikan' : 'PowerTabs akan terbuka saat Windows nyala'), toast)], null,
+    [(state.notify ? '✓ ' : '') + 'Notifikasi Windows dari Claude', () => {
+      state.notify = !state.notify;
+      save();
+      toast(state.notify ? 'Kamu akan diberi tahu saat Claude selesai atau butuh jawaban' : 'Notifikasi Windows dimatikan');
+    }],
     [(state.autoUpdate ? '✓ ' : '') + 'Perbarui otomatis', () => {
       state.autoUpdate = !state.autoUpdate;
       save();

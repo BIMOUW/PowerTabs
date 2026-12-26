@@ -56,6 +56,7 @@ python tests/update_test.py    # auto update, build dua installer uji dulu (lama
 | `src/pty.rs` | Satu proses `powershell.exe` per tab, aliran output, resume Claude |
 | `src/shell.ps1` | Disuntikkan ke tiap tab: melaporkan folder aktif dan ID percakapan Claude |
 | `src/hooks.rs` | Status Claude lewat hooks: file `--settings` dan `powertabs.exe --hook` |
+| `src/toast.rs` | Notifikasi Windows per tab |
 | `src/folders.rs` | Membaca `~/.claude/projects` untuk daftar folder dan History, saran folder |
 | `src/updates.rs` | Unduh, verifikasi, dan pasang pembaruan |
 | `ui/app.js` | State, tab, terminal, address bar, History, menu, shortcut, startup |
@@ -79,6 +80,8 @@ Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin y
 **OSC 7770.** `shell.ps1` mengirim `ESC]7770;cwd;<path>` tiap prompt dan `ESC]7770;claude;<id>` saat Claude mulai (ID kosong saat selesai). Fungsi `claude` di sana memberi `--session-id` supaya percakapan bisa dilanjutkan. Kalau formatnya diubah, ubah juga handler di `wake()`.
 
 **Status Claude.** `claude` di `shell.ps1` diberi `--settings claude-hooks.json`. Hook-nya menjalankan `powertabs.exe --hook`, yang membalas `terminalSequence` berisi `ESC]777;notify;PowerTabs;<status>;<id>`; Claude menulisnya ke terminal, lalu `setStatus()` di `app.js` memakainya. OSC 777 dipakai karena Claude menolak nomor lain seperti 7770. Hook harus sinkron: `terminalSequence` diabaikan untuk hook `async`. `l.status` null berarti tidak ada hooks, dan status ditebak dari output seperti untuk PowerShell.
+
+**Notifikasi.** Hanya dari status hooks dan hanya saat jendela tidak dipakai. Dengan `POWERTABS_DATA`, notifikasi tidak dikirim kecuali `POWERTABS_TOAST` juga diset, supaya tes tidak mengganggu pengguna. Windows menampilkannya hanya kalau `identifier` terdaftar lewat shortcut dari installer.
 
 **Output.** Rust menahan pembacaan kalau lebih dari 1 MB belum di-ack UI (`pty_ack`), dan menggabungkan potongan kecil tiap 4 ms. Keduanya menjaga UI tetap lancar saat output deras.
 

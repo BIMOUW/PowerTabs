@@ -51,6 +51,8 @@ Untuk Claude Code, statusnya dikirim oleh Claude sendiri, bukan ditebak dari out
 - **Minta izin**: tab bertanda seru dan tombolnya berbunyi **minta izin**. Tandanya tetap ada sampai dijawab.
 - **Selesai** atau berhenti karena error: tombol **menunggu kamu**.
 
+Kalau PowerTabs sedang tidak dipakai, muncul juga **notifikasi Windows** dengan nama proyeknya. Klik untuk langsung ke tabnya. Notifikasi hilang sendiri setelah tabnya dilihat, dan bisa dimatikan dari menu.
+
 Ini memakai [hooks](https://code.claude.com/docs/en/hooks) yang hanya berlaku untuk Claude di dalam PowerTabs. Pengaturan Claude Code milikmu tidak diubah.
 
 ### Sesi kembali, termasuk setelah mati listrik
@@ -144,6 +146,7 @@ cargo run --release                                  # jalankan
 | `src/pty.rs` | Proses terminal (ConPTY) dan aliran output |
 | `src/folders.rs` | Folder dan history Claude Code |
 | `src/hooks.rs` | Status Claude Code |
+| `src/toast.rs` | Notifikasi Windows |
 | `src/shell.ps1` | Pelacak folder dan percakapan di tiap tab |
 | `src/main.rs` | Penyimpanan sesi, clipboard, autostart |
 | `src/updates.rs` | Pembaruan otomatis |

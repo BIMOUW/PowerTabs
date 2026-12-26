@@ -3,6 +3,7 @@
 mod folders;
 mod hooks;
 mod pty;
+mod toast;
 mod updates;
 
 use std::{fs, io::Write, os::windows::process::CommandExt, path::PathBuf};
@@ -152,6 +153,8 @@ fn main() {
             pty::pty_resize,
             pty::pty_ack,
             pty::pty_close,
+            toast::toast_show,
+            toast::toast_clear,
             updates::update_fetch,
             updates::update_install,
         ])
