@@ -1,4 +1,4 @@
-use crate::{err, folders::claude_session_exists};
+use crate::{agents, err};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use std::{
     collections::HashMap,
@@ -69,24 +69,26 @@ fn size(cols: u16, rows: u16) -> PtySize {
     PtySize { cols: cols.max(2), rows: rows.max(1), pixel_width: 0, pixel_height: 0 }
 }
 
-fn command(cwd: &str, claude_id: Option<&str>) -> Result<CommandBuilder, String> {
+fn command(cwd: &str, agent: Option<&str>, chat: Option<&str>) -> Result<CommandBuilder, String> {
     let mut cmd = CommandBuilder::new("powershell.exe");
     cmd.env("POWERTABS_INIT", include_str!("shell.ps1"));
     let mut start = String::from("Invoke-Expression $env:POWERTABS_INIT");
-    if let Some(id) = claude_id {
-        // Masuk ke command line PowerShell, jadi hanya terima bentuk UUID.
-        if id.len() != 36 || !id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-            return Err("ID sesi Claude tidak valid".into());
-        }
-        let flag = if claude_session_exists(id) { "--resume" } else { "--session-id" };
-        start += &format!("; claude {flag} {id}");
+    if let Some(agent) = agent {
+        start += "; ";
+        start += &agents::start(agent, chat)?;
     }
     cmd.args(["-NoLogo", "-NoExit", "-Command", &start]);
     cmd.cwd(cwd);
     cmd.env("COLORTERM", "truecolor");
     match crate::hooks::file() {
-        Some(f) => cmd.env("POWERTABS_HOOKS", f),
-        None => cmd.env_remove("POWERTABS_HOOKS"),
+        Some(f) => {
+            cmd.env("POWERTABS_HOOKS", f);
+            cmd.env("POWERTABS_CACHE", f.parent().unwrap_or(Path::new("")));
+        }
+        None => {
+            cmd.env_remove("POWERTABS_HOOKS");
+            cmd.env_remove("POWERTABS_CACHE");
+        }
     }
     // Kalau PowerTabs dibuka dari dalam Claude Code, jangan wariskan penanda sesinya.
     if std::env::var_os("CLAUDECODE").is_some() {
@@ -104,7 +106,8 @@ fn command(cwd: &str, claude_id: Option<&str>) -> Result<CommandBuilder, String>
 pub fn pty_open(
     app: AppHandle,
     cwd: String,
-    claude_id: Option<String>,
+    agent: Option<String>,
+    chat: Option<String>,
     cols: u16,
     rows: u16,
     output: Channel<InvokeResponseBody>,
@@ -112,7 +115,7 @@ pub fn pty_open(
     if !Path::new(&cwd).is_dir() {
         return Err(format!("Folder tidak ditemukan: {cwd}"));
     }
-    let cmd = command(&cwd, claude_id.as_deref())?;
+    let cmd = command(&cwd, agent.as_deref(), chat.as_deref())?;
     let pair = native_pty_system().openpty(size(cols, rows)).map_err(err)?;
     let mut reader = pair.master.try_clone_reader().map_err(err)?;
     let writer = pair.master.take_writer().map_err(err)?;

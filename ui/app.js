@@ -6,8 +6,8 @@ const $ = (id) => document.getElementById(id);
 const COLORS = ['#7db7ff', '#ffb37a', '#8fe0a8', '#f59ac0', '#c4a7ff', '#7fe0dc', '#ffe08a', '#ff9a90'];
 // Yang disimpan ke disk. Grup = satu folder; tab selalu berada di grup foldernya.
 let state = { groups: [], active: 'new', favorites: [], recents: [], closed: [], fontSize: 14, restore: true, previous: null,
-  themeId: 'navy', themes: [], layouts: [], autoUpdate: true, notify: true, font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
-let claudeDirs = [];
+  themeId: 'navy', themes: [], layouts: [], autoUpdate: true, notify: true, agent: 'claude', font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
+let agentDirs = [];
 const live = new Map(); // tab.id -> terminal yang sedang hidup
 const PAGES = { new: 'Tab baru', history: 'History', theme: 'Tema' };
 const pages = new Set(); // halaman (bukan terminal) yang sedang terbuka
@@ -69,8 +69,8 @@ function saveNow() {
 }
 
 /* ---------- Tab ---------- */
-// claude: false = PowerShell, true = percakapan baru, string = lanjutkan ID itu
-function createTab(cwd, claude) {
+// run: false = PowerShell, true = agent utama, nama agent, atau { agent, chat } untuk melanjutkan
+function createTab(cwd, run) {
   cwd = cwd.length > 3 ? cwd.replace(/[\\/]+$/, '') : cwd;
   let g = state.groups.find((x) => key(x.cwd) === key(cwd));
   if (!g) {
@@ -78,13 +78,16 @@ function createTab(cwd, claude) {
     const color = COLORS.find((c) => !used.includes(c)) || COLORS[state.groups.length % COLORS.length];
     state.groups.push(g = { cwd, name: '', color, collapsed: false, tabs: [] });
   }
-  const t = { id: crypto.randomUUID(), name: '', claudeId: claude ? (typeof claude === 'string' ? claude : crypto.randomUUID()) : null, now: cwd };
+  const agent = !run ? null : run === true ? mainAgent() : run.agent || run;
+  // Codex dan OpenCode membuat ID sendiri.
+  const chat = run?.chat || (['claude', 'gemini', 'copilot'].includes(agent) ? crypto.randomUUID() : null);
+  const t = { id: crypto.randomUUID(), name: '', agent, chat, now: cwd };
   g.tabs.push(t);
   state.recents = [cwd, ...state.recents.filter((p) => key(p) !== key(cwd))].slice(0, 30);
   return t;
 }
-function openTab(cwd, claude) {
-  const t = createTab(cwd, claude);
+function openTab(cwd, run) {
+  const t = createTab(cwd, run);
   pages.delete('new');
   activate(t.id);
 }
@@ -125,7 +128,7 @@ async function closeTab(id) {
   const g = groupOf(id);
   if (!g) return;
   const flat = allTabs(), i = flat.findIndex((t) => t.id === id), t = flat[i];
-  state.closed = [{ cwd: g.cwd, tab: { ...t, name: t.name || (t.claudeId && l?.title) || '' }, at: Date.now() }, ...state.closed].slice(0, 100);
+  state.closed = [{ cwd: g.cwd, tab: { ...t, name: t.name || (t.agent && l?.title) || '' }, at: Date.now() }, ...state.closed].slice(0, 100);
   g.tabs = g.tabs.filter((x) => x !== t);
   if (!g.tabs.length) state.groups = state.groups.filter((x) => x !== g);
   const mates = layoutOf(id) ? leaves(layoutOf(id).root).map((x) => x.tab).filter((x) => x && x !== id) : [];
@@ -184,7 +187,7 @@ function wake(t) {
       ...termOptions(), fontFamily: fontStack(), fontSize: state.fontSize,
       scrollback: 10000, cursorStyle: state.cursorStyle, cursorBlink: state.cursorBlink, allowProposedApi: true, windowsPty: { backend: 'conpty', buildNumber: 26100 },
     });
-    l = { term, pane, run: 0, pty: null, input: '', sending: false, working: false, waiting: false, status: null, burst: 0, last: 0, quietUntil: 0, title: '' };
+    l = { term, pane, run: 0, pty: null, input: '', sending: false, working: false, waiting: false, status: null, burst: 0, last: 0, quietUntil: 0, title: '', sure: false };
     l.fit = new FitAddon.FitAddon();
     l.search = new SearchAddon.SearchAddon();
     term.loadAddon(l.fit);
@@ -200,20 +203,29 @@ function wake(t) {
     term.onData((d) => {
       l.quietUntil = Date.now() + 400;
       // Izin dijawab dengan Enter, angka, atau Esc. Tidak ada hook untuk ini, jadi dibaca dari ketikan.
-      if (l.status === 'izin' && /^(\r|\d|\x1b)$/.test(d)) setStatus(t, l, 'kerja');
+      if (l.status === 'izin' && !l.sure && /^(\r|\d|\x1b)$/.test(d)) setStatus(t, l, 'kerja');
       if (l.dead) { if (d === '\r') start(t, l); return; }
       send(l, d);
     });
     term.onBell(() => { if (!l.status) needsYou(t, l); }); // dengan hooks, status sudah pasti
     term.onTitleChange((s) => {
+      const known = readTitle(t.agent, s);
+      if (known) useTitle(t, l, known);
       const clean = s.replace(/^[^\p{L}\p{N}]+/u, '');
-      const title = /powershell/i.test(clean) ? '' : clean;
+      const title = known ? known.title : /powershell|cmd\.exe/i.test(clean) ? '' : clean;
       if (title !== l.title) { l.title = title; render(); }
     });
     term.parser.registerOscHandler(7770, (s) => {
       const cut = s.indexOf(';'), what = s.slice(0, cut), value = s.slice(cut + 1);
       if (what === 'cwd') t.now = value;
-      if (what === 'claude') { t.claudeId = value || null; l.status = null; if (!value) l.title = ''; }
+      if (what === 'agent') { // agent;<nama>;<id>, kosong saat selesai
+        const [agent, id] = value.split(';');
+        // Codex memberi ID lewat judul; jangan lupakan yang lama sebelum itu.
+        const same = agent && agent === t.agent;
+        t.agent = agent in AGENTS ? agent : null;
+        t.chat = id || (same ? t.chat : null);
+        Object.assign(l, { status: null, sure: false, title: '' });
+      }
       render(); renderChrome(); save();
       return true;
     });
@@ -223,7 +235,7 @@ function wake(t) {
       if (who !== 'PowerTabs') return false;
       if (!['diam', 'kerja', 'izin', 'selesai', 'gagal'].includes(status)) return true;
       // ID ikut berubah setelah /clear atau /resume.
-      if (/^[\da-f-]{36}$/i.test(id) && t.claudeId !== id) { t.claudeId = id; renderChrome(); save(); }
+      if (t.agent === 'claude' && /^[\da-f-]{36}$/i.test(id) && t.chat !== id) { t.chat = id; renderChrome(); save(); }
       setStatus(t, l, status);
       return true;
     });
@@ -257,7 +269,7 @@ function wake(t) {
 async function start(t, l) {
   stop(l);
   const run = l.run;
-  Object.assign(l, { dead: false, input: '', working: false, waiting: false, status: null, burst: 0, quietUntil: Date.now() + 5000 });
+  Object.assign(l, { dead: false, input: '', working: false, waiting: false, status: null, sure: false, burst: 0, quietUntil: Date.now() + 5000 });
   let unacked = 0;
   const output = new Channel();
   output.onmessage = (m) => {
@@ -273,14 +285,14 @@ async function start(t, l) {
     if (now - l.last > 2000) l.burst = now;
     l.last = now;
   };
-  // t.now = folder pada prompt terakhir, jadi juga folder tempat `claude` dijalankan.
-  // Claude harus dilanjutkan dari sana, bukan dari folder awal tab.
+  // t.now = folder pada prompt terakhir, jadi juga folder tempat agent dijalankan.
+  // Agent harus dilanjutkan dari sana, bukan dari folder awal tab.
   const home = groupOf(t.id).cwd;
   let cwd = t.now || home;
   if (cwd !== home && !(await invoke('dir_exists', { path: cwd }))) cwd = home;
   if (run !== l.run) return;
   try {
-    const id = await invoke('pty_open', { cwd, claudeId: t.claudeId, cols: l.term.cols, rows: l.term.rows, output });
+    const id = await invoke('pty_open', { cwd, agent: t.agent, chat: t.chat, cols: l.term.cols, rows: l.term.rows, output });
     if (run !== l.run) return invoke('pty_close', { id });
     l.pty = id;
     invoke('pty_resize', { id, cols: l.term.cols, rows: l.term.rows });
@@ -344,7 +356,7 @@ function terminalKey(e, t, l) {
     e.preventDefault();
     return false;
   }
-  if (t.claudeId && e.key === 'Enter' && e.shiftKey) { // baris baru di Claude Code
+  if (t.agent && e.key === 'Enter' && e.shiftKey) { // baris baru di agent
     if (e.type === 'keydown') send(l, '\x1b\r');
     e.preventDefault();
     return false;
@@ -359,7 +371,7 @@ function needsYou(t, l) {
   if (!focused) { win.requestUserAttention(2); notifyTab(t, l); }
   render();
 }
-// Hanya untuk status dari hooks: tebakan dari output terlalu sering salah untuk dijadikan notifikasi.
+// Hanya untuk status pasti (hooks atau judul terminal): tebakan dari output terlalu sering salah untuk dijadikan notifikasi.
 function notifyTab(t, l) {
   if (!state.notify || !l.status) return;
   l.toast = true;
@@ -372,7 +384,7 @@ function clearToast(id, l) {
   invoke('toast_clear', { tab: id }).catch(() => {});
 }
 window.__TAURI__.event.listen('toast-klik', ({ payload }) => { if (findTab(payload)) activate(payload); });
-// Status pasti dari hooks. Tanpa hooks (l.status null) statusnya ditebak dari output, di bawah.
+// Status pasti dari hooks Claude atau judul terminal agent lain (l.sure). Tanpa itu (l.status null) statusnya ditebak dari output, di bawah.
 function setStatus(t, l, status) {
   l.status = status;
   l.waiting = false;
@@ -388,7 +400,10 @@ const asking = (t) => live.get(t.id)?.status === 'izin';
 const wantsYou = (t) => live.get(t.id)?.waiting || (asking(t) && !(focused && isShown(t.id)));
 const busy = (l) => !!l && (l.working || l.status === 'izin');
 const busyCount = () => [...live.values()].filter(busy).length;
-const statusText = (t) => ({ kerja: 'Claude sedang bekerja', izin: 'Claude menunggu jawabanmu', selesai: 'Claude selesai', gagal: 'Claude berhenti karena error' })[live.get(t.id)?.status] || '';
+const statusText = (t) => {
+  const s = { kerja: 'sedang bekerja', izin: 'menunggu jawabanmu', selesai: 'selesai', gagal: 'berhenti karena error' }[live.get(t.id)?.status];
+  return s ? `${agentName(t)} ${s}` : '';
+};
 
 setInterval(() => {
   const now = Date.now();
@@ -396,7 +411,7 @@ setInterval(() => {
   for (const [id, l] of live) {
     const active = now - l.last < 2000 && l.last - l.burst > 1500;
     // Claude yang bekerja selalu menggambar. Diam 10 detik berarti event berhentinya terlewat.
-    const working = !!l.pty && l.status !== 'izin' && (active || (l.status === 'kerja' && now - l.last < 10000));
+    const working = !!l.pty && l.status !== 'izin' && (l.sure ? l.status === 'kerja' : active || (l.status === 'kerja' && now - l.last < 10000));
     if (working === l.working) continue;
     l.working = working;
     changed = true;
@@ -412,7 +427,7 @@ win.onFocusChanged(({ payload }) => {
 });
 
 /* ---------- Gambar tab strip ---------- */
-const label = (t) => t.name || live.get(t.id)?.title || (t.claudeId ? 'Claude' : key(t.now) === key(groupOf(t.id).cwd) ? 'PowerShell' : base(t.now));
+const label = (t) => t.name || live.get(t.id)?.title || (t.agent ? agentName(t) : key(t.now) === key(groupOf(t.id).cwd) ? 'PowerShell' : base(t.now));
 
 function render() {
   if (renaming) return;
@@ -446,7 +461,7 @@ function tabEl(t) {
   const l = live.get(t.id);
   const cls = ['tab', t.id === state.active && 'active', view() && isShown(t.id) && 'shown', !l && 'asleep', l?.working && 'working', wantsYou(t) && 'waiting', asking(t) && 'asking', drag?.moved && drag.id === t.id && 'dragging'];
   const e = el('div', { className: cls.filter(Boolean).join(' '), title: [label(t), t.now, statusText(t)].filter(Boolean).join('\n'), data: { tab: t.id } },
-    el('span', { className: 'kind' + (t.claudeId ? ' claude' : '') }, t.claudeId ? '✳' : '>_'),
+    kindEl(t.agent),
     el('span', { className: 'label' }, label(t)), closeBtn());
   e.setAttribute('role', 'tab');
   e.setAttribute('aria-selected', t.id === state.active);
@@ -561,7 +576,7 @@ addEventListener('contextmenu', (e) => {
       ['Taruh di kanan', () => dockWhole(id, 'right')],
       ...(layoutOf(id) ? [['Keluarkan dari layar terbagi', () => undock(id)]] : []), null,
       ['PowerShell baru di folder ini', () => openTab(cwd, false)],
-      ['Claude baru di folder ini', () => openTab(cwd, true)], null,
+      ...agents().map((a) => [`${AGENTS[a].name} baru di folder ini`, () => openTab(cwd, a)]), null,
       ['Tutup tab', () => closeTab(id), 'Ctrl+Shift+W'],
       ['Tutup tab lain di grup ini', () => closeMany(groupOf(id).tabs.filter((t) => t.id !== id))],
     ]);
@@ -569,14 +584,14 @@ addEventListener('contextmenu', (e) => {
     const g = state.groups.find((v) => v.cwd === chip.dataset.group);
     menu(e.clientX, e.clientY, [
       ['PowerShell baru di sini', () => openTab(g.cwd, false)],
-      ['Claude baru di sini', () => openTab(g.cwd, true)], null,
+      ...agents().map((a) => [`${AGENTS[a].name} baru di sini`, () => openTab(g.cwd, a)]), null,
       ['Ganti warna', () => { g.color = COLORS[(COLORS.indexOf(g.color) + 1) % COLORS.length]; render(); save(); }],
       ['Tutup semua tab di grup', () => closeMany(g.tabs)],
     ]);
   } else if (mark) {
     menu(e.clientX, e.clientY, [
       ['Buka PowerShell', () => openTab(mark.dataset.mark, false)],
-      ['Buka Claude', () => openTab(mark.dataset.mark, true)], null,
+      ...agents().map((a) => [`Buka ${AGENTS[a].name}`, () => openTab(mark.dataset.mark, a)]), null,
       ['Hapus bookmark', () => toggleStar(mark.dataset.mark)],
     ]);
   }
@@ -609,10 +624,14 @@ $('menu').onclick = async () => {
     }],
     [(auto ? '✓ ' : '') + 'Buka otomatis saat Windows nyala', () => invoke('autostart_set', { on: !auto })
       .then(() => toast(auto ? 'Buka otomatis dimatikan' : 'PowerTabs akan terbuka saat Windows nyala'), toast)], null,
-    [(state.notify ? '✓ ' : '') + 'Notifikasi Windows dari Claude', () => {
+    ...(agents().length > 1 ? agents().map((a) => [(a === mainAgent() ? '✓ ' : '') + `Ctrl+Enter membuka ${AGENTS[a].name}`, () => {
+      state.agent = a;
+      renderChrome(); renderNewTab(); save();
+    }]).concat([null]) : []),
+    [(state.notify ? '✓ ' : '') + 'Notifikasi Windows dari AI agent', () => {
       state.notify = !state.notify;
       save();
-      toast(state.notify ? 'Kamu akan diberi tahu saat Claude selesai atau butuh jawaban' : 'Notifikasi Windows dimatikan');
+      toast(state.notify ? 'Kamu akan diberi tahu saat agent selesai atau butuh jawaban' : 'Notifikasi Windows dimatikan');
     }],
     [(state.autoUpdate ? '✓ ' : '') + 'Perbarui otomatis', () => {
       state.autoUpdate = !state.autoUpdate;
@@ -632,7 +651,7 @@ function zoom(d) {
 /* ---------- Address bar, bookmark, halaman tab baru ---------- */
 function folders() {
   const seen = new Set();
-  return [...state.favorites, ...state.recents, ...claudeDirs].filter((p) => !seen.has(key(p)) && seen.add(key(p)));
+  return [...state.favorites, ...state.recents, ...agentDirs].filter((p) => !seen.has(key(p)) && seen.add(key(p)));
 }
 const starred = (p) => state.favorites.some((f) => key(f) === key(p));
 function toggleStar(p) {
@@ -651,19 +670,19 @@ function renderChrome() {
   }
   $('bookmarks').hidden = !state.favorites.length;
   $('bookmarks').replaceChildren(...state.favorites.map((p) => el('button', {
-    title: `${p}\nKlik: PowerShell. Ctrl+klik: Claude`, data: { mark: p }, onclick: (e) => openTab(p, e.ctrlKey),
+    title: `${p}\nKlik: PowerShell. Ctrl+klik: ${AGENTS[mainAgent()].name}`, data: { mark: p }, onclick: (e) => openTab(p, e.ctrlKey),
   }, base(p))));
 }
 function folderRow(p) {
   return el('div', { className: 'row' }, el('b', {}, base(p)), el('span', { className: 'path', title: p }, p),
     el('button', { className: 'go', onclick: () => openTab(p, false) }, 'PowerShell'),
-    el('button', { className: 'go claude', onclick: () => openTab(p, true) }, 'Claude'),
+    ...agents().map((a) => el('button', { className: `go agent ${a}`, onclick: () => openTab(p, a) }, AGENTS[a].name)),
     el('button', { className: 'icon glyph', ariaLabel: 'Bookmark', title: 'Bookmark', onclick: () => toggleStar(p) }, starred(p) ? '\uE735' : '\uE734'));
 }
 function renderNewTab() {
   if ($('newtab').hidden) return;
   const rest = folders().filter((p) => !starred(p)).slice(0, 14);
-  const parts = [el('img', { src: 'logo.svg', alt: '', width: 52 }), el('h1', {}, 'Mau kerja di folder mana?'), el('p', {}, 'Pilih di bawah, atau ketik nama folder di address bar. Enter membuka PowerShell, Ctrl+Enter membuka Claude.')];
+  const parts = [el('img', { src: 'logo.svg', alt: '', width: 52 }), el('h1', {}, 'Mau kerja di folder mana?'), el('p', {}, `Pilih di bawah, atau ketik nama folder di address bar. Enter membuka PowerShell, Ctrl+Enter membuka ${AGENTS[mainAgent()].name}.`)];
   if (state.previous) {
     const n = state.previous.reduce((sum, g) => sum + g.tabs.length, 0);
     parts.push(el('button', { className: 'go', onclick: restorePrevious }, `Pulihkan sesi terakhir (${n} tab)`));
@@ -674,31 +693,31 @@ function renderNewTab() {
   $('newtab').replaceChildren(...parts);
 }
 
-/* ---------- History: percakapan Claude + tab PowerShell yang ditutup ---------- */
+/* ---------- History: percakapan Claude dan Codex + tab PowerShell yang ditutup ---------- */
 let historyItems = [];
 async function openHistory() {
   const box = $('history');
   if (!box.firstChild) {
     const input = el('input', { placeholder: 'Cari judul atau folder', ariaLabel: 'Cari history', oninput: drawHistory });
-    box.append(el('h1', {}, 'History'), el('p', {}, 'Klik percakapan Claude untuk melanjutkannya, atau tab yang ditutup untuk membukanya lagi.'), input, el('div', { id: 'historyList' }));
+    box.append(el('h1', {}, 'History'), el('p', {}, 'Klik percakapan Claude atau Codex untuk melanjutkannya, atau tab yang ditutup untuk membukanya lagi.'), input, el('div', { id: 'historyList' }));
   }
   box.querySelector('input').focus();
-  const talks = await invoke('claude_history').catch((e) => (toast('History gagal dibaca: ' + e), []));
+  const talks = await invoke('agent_history').catch((e) => (toast('History gagal dibaca: ' + e), []));
   const known = new Set(talks.map((c) => c.id));
   historyItems = [
-    ...talks.map((c) => ({ ...c, claude: true, open: () => resume(c) })),
-    ...state.closed.filter((c) => !known.has(c.tab.claudeId)).map((c) => ({
-      title: c.tab.name || (c.tab.claudeId ? 'Claude' : 'PowerShell'), cwd: c.tab.now || c.cwd, at: c.at || 0,
-      claude: !!c.tab.claudeId, open: () => reopenClosed(c),
+    ...talks.map((c) => ({ ...c, open: () => resume(c) })),
+    ...state.closed.filter((c) => !known.has(c.tab.chat)).map((c) => ({
+      title: c.tab.name || agentName(c.tab), cwd: c.tab.now || c.cwd, at: c.at || 0,
+      agent: c.tab.agent, open: () => reopenClosed(c),
     })),
   ].sort((a, b) => b.at - a.at);
   drawHistory();
 }
 async function resume(c) {
-  const t = allTabs().find((x) => x.claudeId === c.id);
+  const t = allTabs().find((x) => x.chat === c.id);
   if (t) return activate(t.id);
   if (!(await invoke('dir_exists', { path: c.cwd }))) return toast('Folder sudah tidak ada: ' + c.cwd);
-  openTab(c.cwd, c.id);
+  openTab(c.cwd, { agent: c.agent, chat: c.id });
 }
 function drawHistory() {
   const words = $('history').querySelector('input').value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -713,7 +732,7 @@ function drawHistory() {
     last = d;
     out.push(el('button', { className: 'row', title: `${h.title}\n${h.cwd}`, onclick: h.open },
       el('time', {}, new Date(h.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })),
-      el('span', { className: 'kind' + (h.claude ? ' claude' : '') }, h.claude ? '✳' : '>_'),
+      kindEl(h.agent),
       el('b', {}, h.title), el('span', { className: 'path' }, base(h.cwd))));
   }
   $('historyList').replaceChildren(...(out.length ? out : [el('p', {}, words.length ? 'Tidak ada yang cocok.' : 'Belum ada history.')]));
@@ -750,14 +769,14 @@ function drawPicks() {
       : [el('b', {}, base(p.path)), el('span', { className: 'path' }, p.path)]));
     r.onpointerdown = (e) => { e.preventDefault(); if (e.button === 0) pick(p, e.ctrlKey); };
     return r;
-  }), el('div', { className: 'hint' }, picks.length ? 'Enter: PowerShell · Ctrl+Enter: Claude · Tab: lengkapi path' : 'Folder tidak ditemukan. Ketik path lengkap, misalnya D:\\Project'));
+  }), el('div', { className: 'hint' }, picks.length ? `Enter: PowerShell · Ctrl+Enter: ${AGENTS[mainAgent()].name} · Tab: lengkapi path` : 'Folder tidak ditemukan. Ketik path lengkap, misalnya D:\\Project'));
   box.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
 }
 function hidePicks() { query++; picks = []; $('suggest').hidden = true; }
-function pick(p, claude) {
+function pick(p, agent) {
   hidePicks();
   $('address').blur();
-  if (p.tab) activate(p.tab.id); else openTab(p.path, claude);
+  if (p.tab) activate(p.tab.id); else openTab(p.path, agent);
 }
 $('address').onfocus = () => $('address').select();
 $('address').oninput = suggest;
@@ -866,6 +885,8 @@ function playSplash() {
 
 (async () => {
   try { state = { ...state, ...(await invoke('load_state') || {}) }; } catch (e) { toast('Sesi lama gagal dibaca: ' + e); }
+  migrate(state);
+  installed = await invoke('agents_installed').catch(() => []);
   const resume = state.restore || state.resumeOnce;
   delete state.resumeOnce;
   if (!resume && state.groups.length) {
@@ -879,6 +900,6 @@ function playSplash() {
   activate(state.active);
   playSplash();
   startUpdates();
-  claudeDirs = await invoke('claude_folders').catch(() => []);
+  agentDirs = await invoke('agent_folders').catch(() => []);
   renderNewTab();
 })();

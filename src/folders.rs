@@ -19,8 +19,7 @@ fn cwd_of(session: &Path) -> Option<String> {
 }
 
 /// Folder yang pernah dipakai Claude Code, terbaru dulu.
-#[tauri::command(async)]
-pub fn claude_folders() -> Vec<String> {
+fn claude_folders() -> Vec<String> {
     let Some(dirs) = claude_projects().and_then(|p| fs::read_dir(p).ok()) else {
         return vec![];
     };
@@ -84,10 +83,11 @@ pub fn list_dirs(prefix: String) -> Vec<String> {
 
 #[derive(serde::Serialize)]
 pub struct Conversation {
-    id: String,
-    title: String,
-    cwd: String,
-    at: u64,
+    pub agent: &'static str,
+    pub id: String,
+    pub title: String,
+    pub cwd: String,
+    pub at: u64,
 }
 
 /// Judul ditulis ulang berkala oleh Claude Code, jadi cukup baca ujung file.
@@ -114,9 +114,24 @@ fn title_of(session: &Path) -> Option<String> {
     custom.or(ai).or(prompt).filter(|t| !t.trim().is_empty())
 }
 
-/// Percakapan Claude dari semua folder, terbaru dulu.
+/// Folder yang pernah dipakai Claude Code atau Codex.
 #[tauri::command(async)]
-pub fn claude_history() -> Vec<Conversation> {
+pub fn agent_folders() -> Vec<String> {
+    let mut out = claude_folders();
+    out.extend(crate::agents::codex_history().into_iter().map(|c| c.cwd).filter(|p| Path::new(p).is_dir()));
+    out
+}
+
+/// Percakapan Claude Code dan Codex dari semua folder. Diurutkan oleh UI.
+#[tauri::command(async)]
+pub fn agent_history() -> Vec<Conversation> {
+    let mut out = claude_history();
+    out.extend(crate::agents::codex_history());
+    out
+}
+
+/// Percakapan Claude dari semua folder, terbaru dulu.
+fn claude_history() -> Vec<Conversation> {
     let Some(dirs) = claude_projects().and_then(|p| fs::read_dir(p).ok()) else {
         return vec![];
     };
@@ -133,6 +148,7 @@ pub fn claude_history() -> Vec<Conversation> {
         .take(300)
         .filter_map(|(at, path)| {
             Some(Conversation {
+                agent: "claude",
                 id: path.file_stem()?.to_str().filter(|s| s.len() == 36)?.to_owned(),
                 title: title_of(&path)?,
                 cwd: cwd_of(&path)?,

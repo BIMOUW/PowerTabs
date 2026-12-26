@@ -7,8 +7,8 @@ IDS = 'allTabs().map(t=>t.id)'
 SESSION = 'JSON.stringify([allTabs().map(t=>[t.id,t.name,t.now]),state.active])'
 
 ok('tab baru tampil', a.js("!$('newtab').hidden && state.active==='new'"))
-a.wait(lambda: a.js('claudeDirs.length'))
-ok('folder Claude terbaca', a.js('claudeDirs.length') == 4)
+a.wait(lambda: a.js('agentDirs.length'))
+ok('folder Claude terbaca', a.js('agentDirs.length') == 4)
 a.shot('tab-baru')
 
 a.js("$('menu').click()")

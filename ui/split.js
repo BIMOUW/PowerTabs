@@ -157,8 +157,9 @@ function labelTiles() {
     h.classList.toggle('working', !!l?.working);
     h.classList.toggle('asking', asking(t));
     h.title = statusText(t);
-    h.children[0].className = 'kind' + (t.claudeId ? ' claude' : '');
-    h.children[0].textContent = t.claudeId ? '✳' : '>_';
+    const kind = kindEl(t.agent);
+    h.children[0].className = kind.className;
+    h.children[0].textContent = kind.textContent;
     h.children[1].textContent = `${label(t)} · ${base(t.now)}`;
   }
 }
@@ -169,12 +170,12 @@ function fillSlot(box, leaf, v) {
     el('button', { className: 'icon glyph', title: 'Hapus bagian ini', ariaLabel: 'Hapus bagian ini', onclick: () => { v.root = dropLeaf(v.root, leaf); pruneLayouts(); activate(state.active); } }, '\uE711')));
   for (const t of others) {
     const b = el('button', { className: 'row', onclick: () => put(t.id) },
-      el('span', { className: 'kind' + (t.claudeId ? ' claude' : '') }, t.claudeId ? '✳' : '>_'), el('b', {}, label(t)), el('span', { className: 'path' }, base(t.now)));
+      kindEl(t.agent), el('b', {}, label(t)), el('span', { className: 'path' }, base(t.now)));
     box.append(b);
   }
   box.append(el('div', { className: 'bar' },
     el('button', { className: 'go', onclick: () => put(createTab(cwd, false).id) }, 'PowerShell baru'),
-    el('button', { className: 'go claude', onclick: () => put(createTab(cwd, true).id) }, 'Claude baru'),
+    ...agents().map((a) => el('button', { className: `go agent ${a}`, onclick: () => put(createTab(cwd, a).id) }, `${AGENTS[a].name} baru`)),
     el('span', { className: 'path' }, `di ${base(cwd)}`)));
 }
 

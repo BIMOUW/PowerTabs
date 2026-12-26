@@ -1,7 +1,7 @@
 <p align="center"><img src="ui/logo.svg" width="110" alt=""></p>
 <h1 align="center">PowerTabs</h1>
-<p align="center">PowerShell dengan tab seperti browser, dibuat untuk yang membuka banyak folder dan banyak sesi Claude Code sekaligus.<br>
-<em>A browser-style tabbed PowerShell for Windows, with session restore and Claude Code support.</em></p>
+<p align="center">PowerShell dengan tab seperti browser, dibuat untuk yang membuka banyak folder dan banyak AI agent sekaligus: Claude Code, Codex, Gemini, dan lainnya.<br>
+<em>A browser-style tabbed PowerShell for Windows, with session restore and support for Claude Code, Codex, Gemini and other AI agents.</em></p>
 
 <p align="center"><a href="https://github.com/BIMOUW/PowerTabs/releases/latest/download/PowerTabs-Setup.exe"><img src="docs/unduh.svg" width="320" alt="Download untuk Windows"></a><br>
 <sub>Langsung mengunduh file setup versi terbaru · Windows 10/11 64-bit · gratis</sub></p>
@@ -15,7 +15,7 @@
 - Versi 0.3.0 ke atas memperbarui dirinya sendiri. Dari versi sebelumnya, pasang file setup terbaru satu kali.
 - Butuh Windows 10/11 64-bit. WebView2 diunduh otomatis kalau belum ada.
 - File setup belum ditandatangani secara digital, jadi SmartScreen bisa memberi peringatan: pilih **More info**, lalu **Run anyway**.
-- Claude Code opsional. Tanpa itu, PowerTabs tetap jalan sebagai terminal PowerShell.
+- AI agent opsional. Tanpa itu, PowerTabs tetap jalan sebagai terminal PowerShell.
 
 ## Fitur
 
@@ -26,7 +26,7 @@
 - Klik kanan pada tab, grup, atau bookmark untuk pilihan lain.
 
 ### Address bar dan bookmark
-Ketik sebagian nama folder, nama tab, atau path lengkap. **Enter** membuka PowerShell, **Ctrl+Enter** membuka Claude Code, **Tab** melengkapi path. Folder yang pernah dipakai Claude Code langsung muncul sebagai saran.
+Ketik sebagian nama folder, nama tab, atau path lengkap. **Enter** membuka PowerShell, **Ctrl+Enter** membuka AI agent utamamu, **Tab** melengkapi path. Folder yang pernah dipakai Claude Code langsung muncul sebagai saran.
 
 ![Address bar](docs/address-bar.png)
 
@@ -42,28 +42,39 @@ Lihat beberapa tab sekaligus, seperti Snap di Windows 11.
 
 ![Layar terbagi](docs/layar-terbagi.png)
 
+### Berbagai AI agent
+Agent yang terpasang dikenali sendiri dan muncul di halaman tab baru, menu klik kanan, dan layar terbagi, masing-masing dengan ikon dan warnanya. Agent yang diketik langsung di terminal juga dikenali. Kalau punya lebih dari satu, pilih yang dibuka **Ctrl+Enter** dari menu.
+
+| Agent | Percakapan dilanjutkan | Status dan notifikasi | History |
+|---|---|---|---|
+| Claude Code | Ya | Pasti | Ya |
+| Codex | Ya | Pasti | Ya |
+| Gemini CLI | Ya | Pasti | Belum |
+| GitHub Copilot CLI | Ya | Ditebak dari output | Belum |
+| OpenCode | Belum, tab dibuka dengan percakapan baru | Ditebak dari output | Belum |
+
 ### Tahu tab mana yang menunggu
 Ikon tab berdenyut selama ada pekerjaan berjalan. Saat tab di belakang selesai, tombol kuning **menunggu kamu** muncul; klik untuk langsung ke sana. Ikon di taskbar ikut berkedip kalau jendela sedang tidak dipakai.
 
-Untuk Claude Code, statusnya dikirim oleh Claude sendiri, bukan ditebak dari output:
+Untuk Claude Code, Codex, dan Gemini, statusnya dikirim oleh agent itu sendiri, bukan ditebak dari output:
 
-- **Bekerja**: ikon berdenyut, termasuk saat Claude berpikir lama.
+- **Bekerja**: ikon berdenyut, termasuk saat agent berpikir lama.
 - **Minta izin**: tab bertanda seru dan tombolnya berbunyi **minta izin**. Tandanya tetap ada sampai dijawab.
-- **Selesai** atau berhenti karena error: tombol **menunggu kamu**.
+- **Selesai**, atau berhenti karena error untuk Claude: tombol **menunggu kamu**.
 
 Kalau PowerTabs sedang tidak dipakai, muncul juga **notifikasi Windows** dengan nama proyeknya. Klik untuk langsung ke tabnya. Notifikasi hilang sendiri setelah tabnya dilihat, dan bisa dimatikan dari menu.
 
-Ini memakai [hooks](https://code.claude.com/docs/en/hooks) yang hanya berlaku untuk Claude di dalam PowerTabs. Pengaturan Claude Code milikmu tidak diubah.
+Claude memakai [hooks](https://code.claude.com/docs/en/hooks), Codex dan Gemini memakai judul terminal. Semuanya hanya berlaku di dalam PowerTabs; file pengaturan agent milikmu tidak diubah.
 
 ### Sesi kembali, termasuk setelah mati listrik
 - Susunan tab ditulis ke disk setiap ada perubahan, dengan file cadangan kalau file utama rusak.
 - Tab PowerShell kembali ke folder terakhir, bukan folder awal.
-- Tab Claude Code melanjutkan percakapan yang sama, termasuk kalau `claude` diketik sendiri.
+- Tab AI agent melanjutkan percakapan yang sama, termasuk kalau perintahnya diketik sendiri.
 - Tab baru menyala saat dibuka, supaya komputer tidak berat di awal.
 - Bisa dimatikan dari menu. Sesi lama tetap bisa dipulihkan dengan satu tombol.
 
 ### History
-Percakapan Claude Code dari semua folder dan tab yang pernah ditutup, dikelompokkan per hari dan bisa dicari. Klik untuk melanjutkan.
+Percakapan Claude Code dan Codex dari semua folder dan tab yang pernah ditutup, dikelompokkan per hari dan bisa dicari. Klik untuk melanjutkan.
 
 ![History](docs/history.png)
 
@@ -111,16 +122,18 @@ PowerTabs mengecek versi baru saat dibuka dan tiap 4 jam, mengunduhnya di belaka
 | Ctrl+Shift+F | Cari di tab ini |
 | Ctrl + / Ctrl - / Ctrl 0 | Ukuran huruf |
 | F2 | Ganti nama tab |
-| Shift+Enter | Baris baru di Claude Code |
+| Shift+Enter | Baris baru di AI agent |
 
 ## Data dan privasi
 
-PowerTabs tidak mengirim data apa pun tentang kamu. Satu-satunya koneksi keluar adalah mengecek dan mengunduh pembaruan dari GitHub, dan itu bisa dimatikan. Yang disimpan hanya susunan tab, bookmark, dan pengaturan, di `%APPDATA%\id.powertabs.desktop\state.json`. Isi layar terminal sengaja tidak disimpan karena bisa memuat password. Daftar History dibaca langsung dari `%USERPROFILE%\.claude\projects`.
+PowerTabs tidak mengirim data apa pun tentang kamu. Satu-satunya koneksi keluar adalah mengecek dan mengunduh pembaruan dari GitHub, dan itu bisa dimatikan. Yang disimpan hanya susunan tab, bookmark, dan pengaturan, di `%APPDATA%\id.powertabs.desktop\state.json`. Isi layar terminal sengaja tidak disimpan karena bisa memuat password. Daftar History dibaca langsung dari `%USERPROFILE%\.claude\projects` dan `%USERPROFILE%\.codex`.
 
 ## Batasan yang diketahui
 
 - Proses yang sedang berjalan dan teks lama di layar tidak ikut kembali setelah aplikasi ditutup.
 - Status Claude Code kembali ditebak dari output kalau hooks dimatikan (`disableAllHooks`), `claude` dijalankan dengan `--settings` sendiri, atau versinya belum mendukung.
+- Status Codex dan Gemini memakai judul terminal, jadi kembali ditebak kalau judul itu dimatikan di pengaturannya.
+- Versi lama Gemini atau Copilot tanpa opsi `--session-id` tetap jalan, tetapi percakapannya tidak dilanjutkan.
 - Claude Code selalu bertanya "Do you trust this folder" kalau dijalankan dari folder home (`C:\Users\nama`). Itu [perilaku Claude Code](https://code.claude.com/docs/en/security); jalankan dari folder proyek supaya cukup sekali.
 - Ctrl+T dipakai untuk tab baru, jadi tidak sampai ke program di dalam terminal.
 
@@ -144,6 +157,7 @@ cargo run --release                                  # jalankan
 | Bagian | Isi |
 |---|---|
 | `src/pty.rs` | Proses terminal (ConPTY) dan aliran output |
+| `src/agents.rs` | AI agent yang didukung, history Codex |
 | `src/folders.rs` | Folder dan history Claude Code |
 | `src/hooks.rs` | Status Claude Code |
 | `src/toast.rs` | Notifikasi Windows |

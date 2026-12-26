@@ -1,6 +1,6 @@
 # PowerTabs
 
-Aplikasi desktop Windows: PowerShell dengan tab seperti browser, dengan dukungan khusus untuk Claude Code. Rust + Tauri 2, UI JavaScript polos, xterm.js, ConPTY lewat portable-pty.
+Aplikasi desktop Windows: PowerShell dengan tab seperti browser, dengan dukungan khusus untuk AI agent (Claude Code, Codex, Gemini, Copilot, OpenCode). Rust + Tauri 2, UI JavaScript polos, xterm.js, ConPTY lewat portable-pty.
 
 Untuk fitur baru, ikuti kebiasaan browser (Chrome) dulu. Teks UI, komentar kode, README, CHANGELOG, dan pesan commit berbahasa Indonesia.
 
@@ -38,13 +38,15 @@ Tes menjalankan exe asli lewat Chrome DevTools Protocol, dengan data dan folder 
 ```powershell
 pip install -r tests/requirements.txt
 cargo build --release
-python tests/run.py            # tab, sesi, tema, layar terbagi, status Claude; berjalan bersamaan, 1-2 menit
+python tests/run.py            # tab, sesi, tema, layar terbagi, status, AI agent; berjalan bersamaan, 1-2 menit
 python tests/split_test.py     # satu bagian saja
 python tests/update_test.py    # auto update, build dua installer uji dulu (lama)
 ```
 
 - `PT_EXE` memilih exe lain. Tanpa itu dipakai build terbaru di `target/`.
 - `PT_CLAUDE_DIR` (folder yang sudah dipercaya) mengikutkan `claude_test.py`. Tes ini memakai akun Claude pengguna dan mengirim dua pesan pendek.
+- `codex_test.py` menjalankan Codex CLI asli dengan server tiruan (`codex_mock.py`), jadi tanpa akun. Set `PT_CODEX_BIN` kalau `codex` tidak ada di PATH. Jalankan kalau mengubah dukungan Codex.
+- PATH di dalam tab disusun ulang dari registry oleh portable-pty. Perintah tiruan untuk tes harus ditambahkan ke PATH dari dalam tab.
 - `update_test.py` memasang dan mencopot aplikasi terpisah bernama PowerTabsUji, dengan kunci sementara. Jalankan kalau mengubah `updates.rs`, `ui/updates.js`, atau installer.
 - Fitur baru atau perbaikan bug perlu pengecekan di file tes yang sesuai. Variabel global UI (`state`, `live`, `openTab()`) bisa dipanggil langsung lewat `a.js(...)`.
 
@@ -54,11 +56,13 @@ python tests/update_test.py    # auto update, build dua installer uji dulu (lama
 |---|---|
 | `src/main.rs` | Simpan/baca sesi, clipboard, buka URL, autostart, pendaftaran command dan plugin |
 | `src/pty.rs` | Satu proses `powershell.exe` per tab, aliran output, resume Claude |
-| `src/shell.ps1` | Disuntikkan ke tiap tab: melaporkan folder aktif dan ID percakapan Claude |
+| `src/shell.ps1` | Disuntikkan ke tiap tab: melaporkan folder aktif, serta agent dan ID percakapannya |
+| `src/agents.rs` | Agent yang terpasang, perintah melanjutkan percakapan, riwayat Codex |
 | `src/hooks.rs` | Status Claude lewat hooks: file `--settings` dan `powertabs.exe --hook` |
 | `src/toast.rs` | Notifikasi Windows per tab |
 | `src/folders.rs` | Membaca `~/.claude/projects` untuk daftar folder dan History, saran folder |
 | `src/updates.rs` | Unduh, verifikasi, dan pasang pembaruan |
+| `ui/agents.js` | Daftar agent, baca status dari judul terminal, migrasi sesi lama |
 | `ui/app.js` | State, tab, terminal, address bar, History, menu, shortcut, startup |
 | `ui/split.js` | Layar terbagi |
 | `ui/themes.js` | Tema bawaan dan editor tema |
@@ -67,7 +71,7 @@ python tests/update_test.py    # auto update, build dua installer uji dulu (lama
 | `tests/` | Tes otomatis, `drive.py` berisi pengendali aplikasinya |
 | `installer.nsh` | Hook NSIS: bersihkan pemasangan lama, autostart |
 
-UI tidak memakai framework, npm, atau bundler. Semua file dimuat sebagai `<script>` biasa di `index.html` dan berbagi satu scope global: hindari nama kembar, dan perhatikan urutan muat (`themes` → `app` → `split` → `updates`). Pustaka pihak ketiga ada di `ui/vendor/`.
+UI tidak memakai framework, npm, atau bundler. Semua file dimuat sebagai `<script>` biasa di `index.html` dan berbagi satu scope global: hindari nama kembar, dan perhatikan urutan muat (`themes` → `agents` → `app` → `split` → `updates`). Pustaka pihak ketiga ada di `ui/vendor/`.
 
 Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin yang dipanggil dari JS perlu izin di `capabilities/default.json`. CSP melarang script inline dan sumber dari luar.
 
@@ -75,13 +79,17 @@ Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin y
 
 **Sesi.** `state` di `app.js` adalah semua yang disimpan ke disk; `live` hanya berisi terminal yang sedang hidup. Ubah `state`, lalu panggil `save()`. Field baru diberi nilai awal di deklarasi `state`, supaya file sesi lama tetap terbaca. `save_state` tahan mati listrik (tulis file sementara, `sync_all`, lalu rename, dengan cadangan `state.bak.json`); jangan disederhanakan.
 
-**Folder tab.** `group.cwd` adalah folder awal, `tab.now` folder pada prompt terakhir. Claude harus dilanjutkan dari `tab.now`. Memakai folder awal pernah memunculkan lagi pertanyaan trust folder (diperbaiki di 0.1.1).
+**Folder tab.** `group.cwd` adalah folder awal, `tab.now` folder pada prompt terakhir. Agent harus dilanjutkan dari `tab.now`. Memakai folder awal pernah memunculkan lagi pertanyaan trust folder (diperbaiki di 0.1.1).
 
-**OSC 7770.** `shell.ps1` mengirim `ESC]7770;cwd;<path>` tiap prompt dan `ESC]7770;claude;<id>` saat Claude mulai (ID kosong saat selesai). Fungsi `claude` di sana memberi `--session-id` supaya percakapan bisa dilanjutkan. Kalau formatnya diubah, ubah juga handler di `wake()`.
+**OSC 7770.** `shell.ps1` mengirim `ESC]7770;cwd;<path>` tiap prompt dan `ESC]7770;agent;<nama>;<id>` saat agent mulai (keduanya kosong saat selesai). `__ptAgent` di sana membungkus tiap agent dan memberi `--session-id` supaya percakapan bisa dilanjutkan; disimpan di `tab.agent` dan `tab.chat`. Kalau formatnya diubah, ubah juga handler di `wake()`.
 
 **Status Claude.** `claude` di `shell.ps1` diberi `--settings claude-hooks.json`. Hook-nya menjalankan `powertabs.exe --hook`, yang membalas `terminalSequence` berisi `ESC]777;notify;PowerTabs;<status>;<id>`; Claude menulisnya ke terminal, lalu `setStatus()` di `app.js` memakainya. OSC 777 dipakai karena Claude menolak nomor lain seperti 7770. Hook harus sinkron: `terminalSequence` diabaikan untuk hook `async`. `l.status` null berarti tidak ada hooks, dan status ditebak dari output seperti untuk PowerShell.
 
-**Notifikasi.** Hanya dari status hooks dan hanya saat jendela tidak dipakai. Dengan `POWERTABS_DATA`, notifikasi tidak dikirim kecuali `POWERTABS_TOAST` juga diset, supaya tes tidak mengganggu pengguna. Windows menampilkannya hanya kalau `identifier` terdaftar lewat shortcut dari installer.
+**Status Codex dan Gemini.** Dibaca dari judul terminal oleh `readTitle()`. Codex dijalankan dengan `-c tui.terminal_title=[...]` supaya judulnya memuat status, ID, dan nama percakapan; ID-nya terpotong setelah percakapan bernama, jadi dilengkapi lewat `codex_id`. `l.sure` berarti judul selalu mencerminkan status, tanpa perlu tebakan. Hooks Codex tidak dipakai karena pengguna harus menyetujuinya manual.
+
+**Agent baru.** Tambahkan di `AGENTS` (`ui/agents.js` dan `src/agents.rs`) dan daftar di akhir `shell.ps1`.
+
+**Notifikasi.** Hanya dari status pasti dan hanya saat jendela tidak dipakai. Dengan `POWERTABS_DATA`, notifikasi tidak dikirim kecuali `POWERTABS_TOAST` juga diset, supaya tes tidak mengganggu pengguna. Windows menampilkannya hanya kalau `identifier` terdaftar lewat shortcut dari installer.
 
 **Output.** Rust menahan pembacaan kalau lebih dari 1 MB belum di-ack UI (`pty_ack`), dan menggabungkan potongan kecil tiap 4 ms. Keduanya menjaga UI tetap lancar saat output deras.
 

@@ -3,9 +3,13 @@
 ## Belum dirilis
 
 ### Ditambahkan
+- Dukungan untuk Codex, Gemini CLI, GitHub Copilot CLI, dan OpenCode, dengan ikon dan warna sendiri. Agent yang terpasang dikenali otomatis.
+- Percakapan Codex, Gemini, dan Copilot dilanjutkan saat tab dipulihkan. Percakapan Codex juga ada di History.
+- Status pasti untuk Codex dan Gemini: bekerja, minta izin, atau selesai.
+- Pilihan agent yang dibuka Ctrl+Enter.
 - Status Claude Code kini dikirim oleh Claude sendiri lewat hooks: bekerja, minta izin, selesai, atau berhenti karena error.
 - Tab yang minta izin bertanda seru sampai dijawab, dan didahulukan saat melompat ke tab yang menunggu.
-- Notifikasi Windows saat Claude selesai, butuh jawaban, atau berhenti karena error. Klik untuk langsung ke tabnya. Bisa dimatikan dari menu.
+- Notifikasi Windows saat AI agent selesai, butuh jawaban, atau berhenti karena error. Klik untuk langsung ke tabnya. Bisa dimatikan dari menu.
 
 ### Diubah
 - Tema berganti hanya saat diklik, tidak lagi saat mouse lewat di atasnya.

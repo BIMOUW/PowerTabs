@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agents;
 mod folders;
 mod hooks;
 mod pty;
@@ -144,8 +145,10 @@ fn main() {
             clipboard_read,
             clipboard_write,
             open_url,
-            folders::claude_folders,
-            folders::claude_history,
+            agents::agents_installed,
+            agents::codex_id,
+            folders::agent_folders,
+            folders::agent_history,
             folders::dir_exists,
             folders::list_dirs,
             pty::pty_open,

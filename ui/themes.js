@@ -50,7 +50,7 @@ function applyTheme() {
     '--bar': mix(bg, c.accent, light ? 0.13 : 0.24), '--pop': mix(bg, c.accent, light ? 0.05 : 0.12),
     '--lift': mix(bg, c.accent, light ? 0.24 : 0.38), '--line': mix(bg, c.accent, light ? 0.42 : 0.52),
     '--muted': mix(fg, bg, 0.28), '--wait': c.yellow, '--onwait': inkOn(c.yellow), '--work': c.cyan,
-    '--claude': light ? '#b0502a' : '#e8946a', '--scheme': light ? 'light' : 'dark',
+    '--claude': light ? '#b0502a' : '#e8946a', '--codex': c.green, '--gemini': c.blue, '--copilot': c.magenta, '--scheme': light ? 'light' : 'dark',
   };
   for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
   localStorage.themeVars = JSON.stringify(vars);
