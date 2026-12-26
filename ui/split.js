@@ -155,6 +155,8 @@ function labelTiles() {
     h.style.setProperty('--g', groupOf(t.id).color);
     h.classList.toggle('active', t.id === state.active);
     h.classList.toggle('working', !!l?.working);
+    h.classList.toggle('asking', asking(t));
+    h.title = statusText(t);
     h.children[0].className = 'kind' + (t.claudeId ? ' claude' : '');
     h.children[0].textContent = t.claudeId ? '✳' : '>_';
     h.children[1].textContent = `${label(t)} · ${base(t.now)}`;

@@ -122,7 +122,7 @@ async function closeTab(id) {
     return state.active === id ? activate(next) : render();
   }
   const l = live.get(id);
-  if (l?.working && !(await ask('Tab ini masih bekerja. Tutup sekarang?', 'Tutup tab'))) return;
+  if (busy(l) && !(await ask('Tab ini masih bekerja. Tutup sekarang?', 'Tutup tab'))) return;
   const g = groupOf(id);
   if (!g) return;
   const flat = allTabs(), i = flat.findIndex((t) => t.id === id), t = flat[i];
@@ -165,7 +165,7 @@ function step(d) {
 }
 
 function nextWaiting() {
-  const t = allTabs().find((x) => live.get(x.id)?.waiting);
+  const all = allTabs().filter(wantsYou), t = all.find(asking) || all[0];
   if (t) activate(t.id);
 }
 
@@ -185,7 +185,7 @@ function wake(t) {
       ...termOptions(), fontFamily: fontStack(), fontSize: state.fontSize,
       scrollback: 10000, cursorStyle: state.cursorStyle, cursorBlink: state.cursorBlink, allowProposedApi: true, windowsPty: { backend: 'conpty', buildNumber: 26100 },
     });
-    l = { term, pane, run: 0, pty: null, input: '', sending: false, working: false, waiting: false, burst: 0, last: 0, quietUntil: 0, title: '' };
+    l = { term, pane, run: 0, pty: null, input: '', sending: false, working: false, waiting: false, status: null, burst: 0, last: 0, quietUntil: 0, title: '' };
     l.fit = new FitAddon.FitAddon();
     l.search = new SearchAddon.SearchAddon();
     term.loadAddon(l.fit);
@@ -200,10 +200,12 @@ function wake(t) {
     term.attachCustomKeyEventHandler((e) => terminalKey(e, t, l));
     term.onData((d) => {
       l.quietUntil = Date.now() + 400;
+      // Izin dijawab dengan Enter, angka, atau Esc. Tidak ada hook untuk ini, jadi dibaca dari ketikan.
+      if (l.status === 'izin' && /^(\r|\d|\x1b)$/.test(d)) setStatus(t, l, 'kerja');
       if (l.dead) { if (d === '\r') start(t, l); return; }
       send(l, d);
     });
-    term.onBell(() => needsYou(t, l));
+    term.onBell(() => { if (!l.status) needsYou(t, l); }); // dengan hooks, status sudah pasti
     term.onTitleChange((s) => {
       const clean = s.replace(/^[^\p{L}\p{N}]+/u, '');
       const title = /powershell/i.test(clean) ? '' : clean;
@@ -212,8 +214,18 @@ function wake(t) {
     term.parser.registerOscHandler(7770, (s) => {
       const cut = s.indexOf(';'), what = s.slice(0, cut), value = s.slice(cut + 1);
       if (what === 'cwd') t.now = value;
-      if (what === 'claude') { t.claudeId = value || null; if (!value) l.title = ''; }
+      if (what === 'claude') { t.claudeId = value || null; l.status = null; if (!value) l.title = ''; }
       render(); renderChrome(); save();
+      return true;
+    });
+    // Dari hooks Claude Code (src/hooks.rs): notify;PowerTabs;<status>;<id percakapan>
+    term.parser.registerOscHandler(777, (s) => {
+      const [, who, status, id] = s.split(';');
+      if (who !== 'PowerTabs') return false;
+      if (!['diam', 'kerja', 'izin', 'selesai', 'gagal'].includes(status)) return true;
+      // ID ikut berubah setelah /clear atau /resume.
+      if (/^[\da-f-]{36}$/i.test(id) && t.claudeId !== id) { t.claudeId = id; renderChrome(); save(); }
+      setStatus(t, l, status);
       return true;
     });
     pane.addEventListener('contextmenu', () => {
@@ -246,7 +258,7 @@ function wake(t) {
 async function start(t, l) {
   stop(l);
   const run = l.run;
-  Object.assign(l, { dead: false, input: '', working: false, waiting: false, burst: 0, quietUntil: Date.now() + 5000 });
+  Object.assign(l, { dead: false, input: '', working: false, waiting: false, status: null, burst: 0, quietUntil: Date.now() + 5000 });
   let unacked = 0;
   const output = new Channel();
   output.onmessage = (m) => {
@@ -284,6 +296,7 @@ async function start(t, l) {
 function exited(t, l, code) {
   l.pty = null;
   l.working = false;
+  l.status = null;
   if (code === 0) return closeTab(t.id);
   l.dead = true;
   l.term.writeln(`\r\n\x1b[93mPowerShell berhenti (kode ${code}). Tekan Enter untuk membuka lagi.\x1b[0m`);
@@ -347,24 +360,43 @@ function needsYou(t, l) {
   if (!focused) win.requestUserAttention(2);
   render();
 }
+// Status pasti dari hooks. Tanpa hooks (l.status null) statusnya ditebak dari output, di bawah.
+function setStatus(t, l, status) {
+  l.status = status;
+  l.waiting = false;
+  if (status === 'kerja') l.last = Date.now();
+  else l.burst = l.last = 0;
+  l.working = status === 'kerja';
+  if (status !== 'kerja' && status !== 'diam') needsYou(t, l);
+  render();
+}
+const asking = (t) => live.get(t.id)?.status === 'izin';
+// Izin tetap menunggu walaupun tabnya sudah sempat dilihat.
+const wantsYou = (t) => live.get(t.id)?.waiting || (asking(t) && !(focused && isShown(t.id)));
+const busy = (l) => !!l && (l.working || l.status === 'izin');
+const busyCount = () => [...live.values()].filter(busy).length;
+const statusText = (t) => ({ kerja: 'Claude sedang bekerja', izin: 'Claude menunggu jawabanmu', selesai: 'Claude selesai', gagal: 'Claude berhenti karena error' })[live.get(t.id)?.status] || '';
+
 setInterval(() => {
   const now = Date.now();
   let changed = false;
   for (const [id, l] of live) {
-    const working = !!l.pty && now - l.last < 2000 && l.last - l.burst > 1500;
+    const active = now - l.last < 2000 && l.last - l.burst > 1500;
+    // Claude yang bekerja selalu menggambar. Diam 10 detik berarti event berhentinya terlewat.
+    const working = !!l.pty && l.status !== 'izin' && (active || (l.status === 'kerja' && now - l.last < 10000));
     if (working === l.working) continue;
     l.working = working;
     changed = true;
-    if (!working && l.last - l.burst > 3000) needsYou(findTab(id), l);
+    if (!working && !l.status && l.last - l.burst > 3000) needsYou(findTab(id), l);
   }
   if (changed) render();
 }, 500);
 win.onFocusChanged(({ payload }) => {
   focused = payload;
-  if (!focused) return;
+  if (!focused) return render();
   const seen = shownTabs().map((id) => live.get(id)).filter((l) => l?.waiting);
   for (const l of seen) l.waiting = false;
-  if (seen.length) render();
+  render();
 });
 
 /* ---------- Gambar tab strip ---------- */
@@ -387,9 +419,9 @@ function render() {
   }
   strip.classList.toggle('crowded', allTabs().length * 180 + state.groups.length * 110 > innerWidth - 260);
   labelTiles();
-  const n = allTabs().filter((t) => live.get(t.id)?.waiting).length;
+  const want = allTabs().filter(wantsYou), n = want.length, izin = want.filter(asking).length;
   $('waiting').hidden = !n;
-  $('waiting').textContent = `${n} menunggu kamu`;
+  $('waiting').textContent = !izin ? `${n} menunggu kamu` : `${izin} minta izin` + (n > izin ? `, ${n - izin} menunggu` : '');
   if (render.shown !== state.active) {
     render.shown = state.active;
     strip.querySelector('.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
@@ -400,8 +432,8 @@ function render() {
 const closeBtn = () => el('button', { className: 'x glyph', ariaLabel: 'Tutup tab', tabIndex: -1 }, '\uE8BB');
 function tabEl(t) {
   const l = live.get(t.id);
-  const cls = ['tab', t.id === state.active && 'active', view() && isShown(t.id) && 'shown', !l && 'asleep', l?.working && 'working', l?.waiting && 'waiting', drag?.moved && drag.id === t.id && 'dragging'];
-  const e = el('div', { className: cls.filter(Boolean).join(' '), title: `${label(t)}\n${t.now}`, data: { tab: t.id } },
+  const cls = ['tab', t.id === state.active && 'active', view() && isShown(t.id) && 'shown', !l && 'asleep', l?.working && 'working', wantsYou(t) && 'waiting', asking(t) && 'asking', drag?.moved && drag.id === t.id && 'dragging'];
+  const e = el('div', { className: cls.filter(Boolean).join(' '), title: [label(t), t.now, statusText(t)].filter(Boolean).join('\n'), data: { tab: t.id } },
     el('span', { className: 'kind' + (t.claudeId ? ' claude' : '') }, t.claudeId ? '✳' : '>_'),
     el('span', { className: 'label' }, label(t)), closeBtn());
   e.setAttribute('role', 'tab');
@@ -541,7 +573,7 @@ async function closeMany(tabs) { for (const t of [...tabs]) await closeTab(t.id)
 async function restart(id) {
   const t = findTab(id), l = live.get(id);
   if (!t) return;
-  if (l?.working && !(await ask('Tab ini masih bekerja. Mulai ulang sekarang?', 'Mulai ulang'))) return;
+  if (busy(l) && !(await ask('Tab ini masih bekerja. Mulai ulang sekarang?', 'Mulai ulang'))) return;
   if (state.active !== id) activate(id);
   const now = live.get(id);
   if (now === l) { now.term.reset(); start(t, now); }
@@ -792,8 +824,8 @@ $('max').onclick = () => win.toggleMaximize();
 $('close').onclick = () => win.close();
 win.onCloseRequested(async (e) => {
   e.preventDefault();
-  const busy = [...live.values()].filter((l) => l.working).length;
-  if (busy && !(await ask(`${busy} tab masih bekerja. Tutup PowerTabs? Semua tab akan kembali saat dibuka lagi.`, 'Tutup'))) return;
+  const n = busyCount();
+  if (n && !(await ask(`${n} tab masih bekerja. Tutup PowerTabs? Semua tab akan kembali saat dibuka lagi.`, 'Tutup'))) return;
   saveNow();
   quitting = true;
   await saving;

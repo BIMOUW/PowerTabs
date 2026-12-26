@@ -40,6 +40,7 @@ button { background: none; border: 0; padding: 0; cursor: default; }
 .tab .x:hover { background: var(--line); }
 .tab.waiting { color: var(--wait); }
 .tab.waiting .kind::after { content: ""; position: absolute; left: 6px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--wait); }
+.tab.asking .kind::after, .head.asking .kind::after { content: "!"; position: absolute; left: 4px; top: 4px; width: 13px; height: 13px; border-radius: 50%; background: var(--wait); color: var(--onwait); font: 800 10px/13px "Segoe UI", sans-serif; text-align: center; }
 .tab.working .kind { animation: pulse 1.1s ease-in-out infinite alternate; }
 .tab.dragging { opacity: .6; }
 @keyframes pulse { to { opacity: .3; } }

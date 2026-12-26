@@ -84,6 +84,10 @@ fn command(cwd: &str, claude_id: Option<&str>) -> Result<CommandBuilder, String>
     cmd.args(["-NoLogo", "-NoExit", "-Command", &start]);
     cmd.cwd(cwd);
     cmd.env("COLORTERM", "truecolor");
+    match crate::hooks::file() {
+        Some(f) => cmd.env("POWERTABS_HOOKS", f),
+        None => cmd.env_remove("POWERTABS_HOOKS"),
+    }
     // Kalau PowerTabs dibuka dari dalam Claude Code, jangan wariskan penanda sesinya.
     if std::env::var_os("CLAUDECODE").is_some() {
         for (key, _) in std::env::vars_os() {

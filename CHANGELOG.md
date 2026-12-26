@@ -1,5 +1,15 @@
 # Changelog
 
+## Belum dirilis
+
+### Ditambahkan
+- Status Claude Code kini dikirim oleh Claude sendiri lewat hooks: bekerja, minta izin, selesai, atau berhenti karena error.
+- Tab yang minta izin bertanda seru sampai dijawab, dan didahulukan saat melompat ke tab yang menunggu.
+
+### Diperbaiki
+- Jeda di tengah pekerjaan Claude tidak lagi dianggap selesai.
+- Setelah `/clear` atau `/resume`, tab dipulihkan ke percakapan yang baru, bukan yang lama.
+
 ## 0.4.0 - 2026-12-23
 
 ### Ditambahkan

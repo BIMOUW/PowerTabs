@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod folders;
+mod hooks;
 mod pty;
 mod updates;
 
@@ -110,6 +111,9 @@ fn open_url(url: String) -> Res<()> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--hook") {
+        return hooks::run();
+    }
     let mut app = tauri::Builder::default();
     // Data terpisah berarti instance terpisah; selain itu cukup satu jendela.
     if std::env::var_os("POWERTABS_DATA").is_none() {
@@ -122,6 +126,13 @@ fn main() {
     }
     app.plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            // Tanpa file ini Claude tetap jalan, hanya statusnya kembali ditebak dari output.
+            if let Err(e) = state_file(app.handle()).and_then(|f| hooks::install(f.parent().unwrap())) {
+                eprintln!("Hooks Claude gagal ditulis: {e}");
+            }
+            Ok(())
+        })
         .manage(updates::Pending::default())
         .manage(pty::Sessions::default())
         .invoke_handler(tauri::generate_handler![

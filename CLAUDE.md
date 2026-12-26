@@ -38,13 +38,13 @@ Tes menjalankan exe asli lewat Chrome DevTools Protocol, dengan data dan folder 
 ```powershell
 pip install -r tests/requirements.txt
 cargo build --release
-python tests/run.py            # tab, sesi, tema, layar terbagi; berjalan bersamaan, 1-2 menit
+python tests/run.py            # tab, sesi, tema, layar terbagi, status Claude; berjalan bersamaan, 1-2 menit
 python tests/split_test.py     # satu bagian saja
 python tests/update_test.py    # auto update, build dua installer uji dulu (lama)
 ```
 
 - `PT_EXE` memilih exe lain. Tanpa itu dipakai build terbaru di `target/`.
-- `PT_CLAUDE_DIR` (folder yang sudah dipercaya) mengikutkan `claude_test.py`. Tes ini memakai akun Claude pengguna dan mengirim satu pesan pendek.
+- `PT_CLAUDE_DIR` (folder yang sudah dipercaya) mengikutkan `claude_test.py`. Tes ini memakai akun Claude pengguna dan mengirim dua pesan pendek.
 - `update_test.py` memasang dan mencopot aplikasi terpisah bernama PowerTabsUji, dengan kunci sementara. Jalankan kalau mengubah `updates.rs`, `ui/updates.js`, atau installer.
 - Fitur baru atau perbaikan bug perlu pengecekan di file tes yang sesuai. Variabel global UI (`state`, `live`, `openTab()`) bisa dipanggil langsung lewat `a.js(...)`.
 
@@ -55,6 +55,7 @@ python tests/update_test.py    # auto update, build dua installer uji dulu (lama
 | `src/main.rs` | Simpan/baca sesi, clipboard, buka URL, autostart, pendaftaran command dan plugin |
 | `src/pty.rs` | Satu proses `powershell.exe` per tab, aliran output, resume Claude |
 | `src/shell.ps1` | Disuntikkan ke tiap tab: melaporkan folder aktif dan ID percakapan Claude |
+| `src/hooks.rs` | Status Claude lewat hooks: file `--settings` dan `powertabs.exe --hook` |
 | `src/folders.rs` | Membaca `~/.claude/projects` untuk daftar folder dan History, saran folder |
 | `src/updates.rs` | Unduh, verifikasi, dan pasang pembaruan |
 | `ui/app.js` | State, tab, terminal, address bar, History, menu, shortcut, startup |
@@ -76,6 +77,8 @@ Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin y
 **Folder tab.** `group.cwd` adalah folder awal, `tab.now` folder pada prompt terakhir. Claude harus dilanjutkan dari `tab.now`. Memakai folder awal pernah memunculkan lagi pertanyaan trust folder (diperbaiki di 0.1.1).
 
 **OSC 7770.** `shell.ps1` mengirim `ESC]7770;cwd;<path>` tiap prompt dan `ESC]7770;claude;<id>` saat Claude mulai (ID kosong saat selesai). Fungsi `claude` di sana memberi `--session-id` supaya percakapan bisa dilanjutkan. Kalau formatnya diubah, ubah juga handler di `wake()`.
+
+**Status Claude.** `claude` di `shell.ps1` diberi `--settings claude-hooks.json`. Hook-nya menjalankan `powertabs.exe --hook`, yang membalas `terminalSequence` berisi `ESC]777;notify;PowerTabs;<status>;<id>`; Claude menulisnya ke terminal, lalu `setStatus()` di `app.js` memakainya. OSC 777 dipakai karena Claude menolak nomor lain seperti 7770. Hook harus sinkron: `terminalSequence` diabaikan untuk hook `async`. `l.status` null berarti tidak ada hooks, dan status ditebak dari output seperti untuk PowerShell.
 
 **Output.** Rust menahan pembacaan kalau lebih dari 1 MB belum di-ack UI (`pty_ack`), dan menggabungkan potongan kecil tiap 4 ms. Keduanya menjaga UI tetap lancar saat output deras.
 

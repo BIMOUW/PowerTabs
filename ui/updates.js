@@ -36,8 +36,8 @@ async function checkUpdate(manual) {
 }
 
 async function installUpdate() {
-  const busy = [...live.values()].filter((l) => l.working).length;
-  if (busy && !(await ask(`${busy} tab masih bekerja dan akan terhenti. Pasang pembaruan sekarang?`, 'Pasang'))) return;
+  const n = busyCount();
+  if (n && !(await ask(`${n} tab masih bekerja dan akan terhenti. Pasang pembaruan sekarang?`, 'Pasang'))) return;
   state.resumeOnce = true; // tab kembali walaupun "Lanjutkan sesi terakhir" dimatikan
   saveNow();
   quitting = true;

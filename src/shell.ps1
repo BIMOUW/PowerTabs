@@ -18,8 +18,13 @@ function global:claude {
         $skip = $a | Where-Object { "$_" -match '^(-r|--resume|-c|--continue|--session-id|-p|--print|-v|--version|-h|--help)$' }
         if (-not $skip) { $id = [guid]::NewGuid().ToString(); $a = @('--session-id', $id) + $a }
     }
+    # Hooks untuk status tab. Hanya untuk sesi interaktif, dan tidak menimpa --settings milik pengguna.
+    $hooks = $env:POWERTABS_HOOKS -and (Test-Path -LiteralPath $env:POWERTABS_HOOKS) -and -not $MyInvocation.ExpectingInput -and
+        ($a.Count -eq 0 -or "$($a[0])".StartsWith('-')) -and
+        -not ($a | Where-Object { "$_" -match '^(--settings(=.*)?|-p|--print|-v|--version|-h|--help)$' })
+    if ($hooks) { $a = @('--settings', $env:POWERTABS_HOOKS) + $a }
     $e = [char]27
     if ($id) { [Console]::Write("$e]7770;claude;$id$e\") }
     try { if ($MyInvocation.ExpectingInput) { $input | & $exe @a } else { & $exe @a } }
-    finally { if ($id) { [Console]::Write("$e]7770;claude;$e\") } }
+    finally { if ($id -or $hooks) { [Console]::Write("$e]7770;claude;$e\") } }
 }

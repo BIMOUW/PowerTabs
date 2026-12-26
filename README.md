@@ -45,6 +45,14 @@ Lihat beberapa tab sekaligus, seperti Snap di Windows 11.
 ### Tahu tab mana yang menunggu
 Ikon tab berdenyut selama ada pekerjaan berjalan. Saat tab di belakang selesai, tombol kuning **menunggu kamu** muncul; klik untuk langsung ke sana. Ikon di taskbar ikut berkedip kalau jendela sedang tidak dipakai.
 
+Untuk Claude Code, statusnya dikirim oleh Claude sendiri, bukan ditebak dari output:
+
+- **Bekerja**: ikon berdenyut, termasuk saat Claude berpikir lama.
+- **Minta izin**: tab bertanda seru dan tombolnya berbunyi **minta izin**. Tandanya tetap ada sampai dijawab.
+- **Selesai** atau berhenti karena error: tombol **menunggu kamu**.
+
+Ini memakai [hooks](https://code.claude.com/docs/en/hooks) yang hanya berlaku untuk Claude di dalam PowerTabs. Pengaturan Claude Code milikmu tidak diubah.
+
 ### Sesi kembali, termasuk setelah mati listrik
 - Susunan tab ditulis ke disk setiap ada perubahan, dengan file cadangan kalau file utama rusak.
 - Tab PowerShell kembali ke folder terakhir, bukan folder awal.
@@ -110,7 +118,7 @@ PowerTabs tidak mengirim data apa pun tentang kamu. Satu-satunya koneksi keluar 
 ## Batasan yang diketahui
 
 - Proses yang sedang berjalan dan teks lama di layar tidak ikut kembali setelah aplikasi ditutup.
-- Setelah `/clear` di Claude Code, tab bisa dipulihkan ke percakapan sebelum `/clear`. Percakapan yang baru ada di History.
+- Status Claude Code kembali ditebak dari output kalau hooks dimatikan (`disableAllHooks`), `claude` dijalankan dengan `--settings` sendiri, atau versinya belum mendukung.
 - Claude Code selalu bertanya "Do you trust this folder" kalau dijalankan dari folder home (`C:\Users\nama`). Itu [perilaku Claude Code](https://code.claude.com/docs/en/security); jalankan dari folder proyek supaya cukup sekali.
 - Ctrl+T dipakai untuk tab baru, jadi tidak sampai ke program di dalam terminal.
 
@@ -135,6 +143,7 @@ cargo run --release                                  # jalankan
 |---|---|
 | `src/pty.rs` | Proses terminal (ConPTY) dan aliran output |
 | `src/folders.rs` | Folder dan history Claude Code |
+| `src/hooks.rs` | Status Claude Code |
 | `src/shell.ps1` | Pelacak folder dan percakapan di tiap tab |
 | `src/main.rs` | Penyimpanan sesi, clipboard, autostart |
 | `src/updates.rs` | Pembaruan otomatis |
