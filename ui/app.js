@@ -103,7 +103,6 @@ function activate(id) {
   $('newtab').hidden = id !== 'new';
   $('history').hidden = id !== 'history';
   $('theme').hidden = id !== 'theme';
-  if (previewing) setPreview(null);
   render();
   renderChrome();
   layoutStage();

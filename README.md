@@ -66,7 +66,7 @@ Percakapan Claude Code dari semua folder dan tab yang pernah ditutup, dikelompok
 ![History](docs/history.png)
 
 ### Tema interaktif
-- 11 tema bawaan, gelap dan terang. Arahkan mouse untuk mengintip di seluruh aplikasi, klik untuk memakai.
+- 11 tema bawaan, gelap dan terang. Klik untuk langsung memakainya di seluruh aplikasi.
 - Klik bagian mana pun di contoh terminal untuk mengganti warnanya. Semua 16 warna ANSI bisa diatur.
 - Tombol **Acak** membuat tema baru yang tetap terbaca.
 - Pilih font, ukuran, bentuk kursor, dan kedipnya.

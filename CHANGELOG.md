@@ -6,6 +6,9 @@
 - Status Claude Code kini dikirim oleh Claude sendiri lewat hooks: bekerja, minta izin, selesai, atau berhenti karena error.
 - Tab yang minta izin bertanda seru sampai dijawab, dan didahulukan saat melompat ke tab yang menunggu.
 
+### Diubah
+- Tema berganti hanya saat diklik, tidak lagi saat mouse lewat di atasnya.
+
 ### Diperbaiki
 - Jeda di tengah pekerjaan Claude tidak lagi dianggap selesai.
 - Setelah `/clear` atau `/resume`, tab dipulihkan ke percakapan yang baru, bukan yang lama.

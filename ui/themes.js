@@ -32,12 +32,10 @@ const isLight = (c) => lum(c.background) > 0.4;
 const inkOn = (h) => (contrast(h, '#101418') > contrast(h, '#ffffff') ? '#101418' : '#ffffff');
 
 const theme = () => [...PRESETS, ...state.themes].find((t) => t.id === state.themeId) || PRESETS[0];
-let previewing = null; // tema yang sedang diintip lewat hover
-const shownColors = () => (previewing || theme()).colors;
 
 const fontStack = () => `"${state.font}", "Cascadia Mono", Consolas, monospace`;
 function termOptions() {
-  const { selection, accent, ...c } = shownColors();
+  const { selection, accent, ...c } = theme().colors;
   return {
     theme: { ...c, cursorAccent: c.background, selectionBackground: selection },
     // Program yang memaksa warna gelap/terang tetap terbaca di tema terang.
@@ -45,7 +43,7 @@ function termOptions() {
   };
 }
 function applyTheme() {
-  const c = shownColors(), light = isLight(c), bg = c.background, fg = c.foreground;
+  const c = theme().colors, light = isLight(c), bg = c.background, fg = c.foreground;
   const vars = {
     '--term': bg, '--field': bg, '--text': fg,
     '--frame': light ? mix(mix(bg, c.accent, 0.22), '#000000', 0.07) : mix(bg, '#000000', 0.55),
@@ -55,23 +53,21 @@ function applyTheme() {
     '--claude': light ? '#b0502a' : '#e8946a', '--scheme': light ? 'light' : 'dark',
   };
   for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
-  if (!previewing) localStorage.themeVars = JSON.stringify(vars);
+  localStorage.themeVars = JSON.stringify(vars);
   const o = termOptions();
   for (const l of live.values()) Object.assign(l.term.options, o);
 }
 
 /* ---------- Halaman Tema ---------- */
 let picking = 'background';
-const setPreview = (t) => { previewing = t; applyTheme(); drawSample(); };
 
-function useTheme(id) { state.themeId = id; previewing = null; applyTheme(); openTheme(); save(); }
+function useTheme(id) { state.themeId = id; applyTheme(); openTheme(); save(); }
 function addTheme(name, colors) {
   const t = { id: crypto.randomUUID(), name, colors };
   state.themes.push(t);
   useTheme(t.id);
 }
 function setColor(k, v) {
-  previewing = null;
   let t = theme();
   if (!state.themes.includes(t)) { // tema bawaan tidak diubah; edit salinannya
     t = { id: crypto.randomUUID(), name: `${t.name} (ubahan)`, colors: { ...t.colors } };
@@ -122,7 +118,7 @@ function openTheme() {
   const cursor = (k) => (v) => { state[k] = v; applyFont(); };
   $('theme').replaceChildren(
     el('h1', {}, 'Tema dan warna'),
-    el('p', {}, 'Arahkan mouse ke tema untuk mengintip, klik untuk memakai. Klik bagian mana pun di contoh terminal untuk mengganti warnanya.'),
+    el('p', {}, 'Klik tema untuk memakainya. Klik bagian mana pun di contoh terminal untuk mengganti warnanya.'),
     el('div', { id: 'cards' }),
     el('div', { className: 'bar' }, go('Acak', () => {
       // Acak berulang menimpa hasil acak sebelumnya, bukan menumpuk tema.
@@ -153,10 +149,9 @@ function applyFont() {
 function drawCards() {
   const box = $('cards');
   if (!box) return;
-  box.onpointerleave = () => previewing && setPreview(null);
   box.replaceChildren(...[...PRESETS, ...state.themes].map((t) => {
     const c = t.colors;
-    const b = el('button', { className: 'card' + (t.id === theme().id ? ' on' : ''), onclick: () => useTheme(t.id), onpointerenter: () => setPreview(t) },
+    const b = el('button', { className: 'card' + (t.id === theme().id ? ' on' : ''), onclick: () => useTheme(t.id) },
       el('span', { style: `color:${c.foreground}` }, t.name),
       el('i', {}, ...['red', 'yellow', 'green', 'cyan', 'blue', 'magenta'].map((k) => el('u', { style: `background:${c[k]}` }))));
     b.style.background = c.background;
@@ -176,7 +171,7 @@ const SAMPLE = [
 function drawSample() {
   const box = $('sample');
   if (!box) return;
-  const c = shownColors();
+  const c = theme().colors;
   box.style.cssText = `background:${c.background};font-family:${fontStack().replaceAll('"', "'")};font-size:${state.fontSize}px`;
   box.title = 'Klik di area kosong untuk mengganti latar';
   box.onclick = (e) => pickColor(e.target.dataset.k || 'background');
