@@ -17,7 +17,9 @@ let focused = true;
 
 const key = (p) => p.replace(/[\\/]+$/, '').toLowerCase();
 const base = (p) => p.split(/[\\/]/).filter(Boolean).pop() || p;
-const allTabs = () => state.groups.flatMap((g) => g.tabs);
+// Tab yang disematkan tetap milik grupnya, tetapi selalu tampil paling kiri. `pin` = urutannya.
+const pinned = () => state.groups.flatMap((g) => g.tabs).filter((t) => t.pin).sort((a, b) => a.pin - b.pin);
+const allTabs = () => [...pinned(), ...state.groups.flatMap((g) => g.tabs.filter((t) => !t.pin))];
 const findTab = (id) => allTabs().find((t) => t.id === id);
 const groupOf = (id) => state.groups.find((g) => g.tabs.some((t) => t.id === id));
 const current = () => findTab(state.active);
@@ -138,6 +140,27 @@ async function closeTab(id) {
   if (state.active === id) activate(mates[0] || (flat[i + 1] || flat[i - 1])?.id || 'new');
   else if (wasShown) activate(state.active);
   else { render(); save(); }
+}
+
+// Tombol dan shortcut: tab yang disematkan tidak boleh tertutup karena salah pencet.
+async function askClose(id) {
+  if (findTab(id)?.pin && !(await ask('Tab ini disematkan. Tetap tutup?', 'Tutup tab'))) return;
+  return closeTab(id);
+}
+function togglePin(id) {
+  const t = findTab(id);
+  if (t.pin) delete t.pin;
+  else t.pin = (pinned().at(-1)?.pin || 0) + 1;
+  render.shown = null; // gulir ke tempatnya yang baru
+  render(); save();
+}
+// Agent dibuka dengan percakapan baru: satu percakapan tidak bisa dipakai dua tab.
+function duplicate(id) {
+  const t = findTab(id), g = groupOf(id), copy = createTab(g.cwd, t.agent || false);
+  Object.assign(copy, { now: t.now, name: t.name });
+  g.tabs.splice(g.tabs.indexOf(copy), 1);
+  g.tabs.splice(g.tabs.indexOf(t) + 1, 0, copy);
+  activate(copy.id);
 }
 
 function reopenClosed(c = state.closed[0]) {
@@ -432,19 +455,21 @@ const label = (t) => t.name || live.get(t.id)?.title || (t.agent ? agentName(t) 
 function render() {
   if (renaming) return;
   const strip = $('strip');
-  strip.replaceChildren(...state.groups.map((g) => {
+  const pins = pinned();
+  strip.replaceChildren(...(pins.length ? [el('div', { className: 'pins' }, ...pins.map(tabEl))] : []), ...state.groups.filter((g) => g.tabs.some((t) => !t.pin)).map((g) => {
+    const tabs = g.tabs.filter((t) => !t.pin);
     const box = el('div', { className: 'group' });
     box.style.setProperty('--g', g.color);
     box.append(el('button', { className: 'chip', title: `${g.cwd}\nKlik untuk lipat/buka`, data: { group: g.cwd } },
-      (g.name || base(g.cwd)) + (g.collapsed ? ` (${g.tabs.length})` : '')));
-    if (!g.collapsed) for (const t of g.tabs) box.append(tabEl(t));
+      (g.name || base(g.cwd)) + (g.collapsed ? ` (${tabs.length})` : '')));
+    if (!g.collapsed) for (const t of tabs) box.append(tabEl(t));
     return box;
   }));
   for (const id of pages) {
     strip.append(el('div', { className: 'tab' + (state.active === id ? ' active' : ''), data: { tab: id } },
       el('span', { className: 'label' }, PAGES[id]), closeBtn()));
   }
-  strip.classList.toggle('crowded', allTabs().length * 180 + state.groups.length * 110 > innerWidth - 260);
+  strip.classList.toggle('crowded', (allTabs().length - pins.length) * 180 + pins.length * 40 + state.groups.length * 110 > innerWidth - 260);
   labelTiles();
   const want = allTabs().filter(wantsYou), n = want.length, izin = want.filter(asking).length;
   $('waiting').hidden = !n;
@@ -459,10 +484,11 @@ function render() {
 const closeBtn = () => el('button', { className: 'x glyph', ariaLabel: 'Tutup tab', tabIndex: -1 }, '\uE8BB');
 function tabEl(t) {
   const l = live.get(t.id);
-  const cls = ['tab', t.id === state.active && 'active', view() && isShown(t.id) && 'shown', !l && 'asleep', l?.working && 'working', wantsYou(t) && 'waiting', asking(t) && 'asking', drag?.moved && drag.id === t.id && 'dragging'];
+  const cls = ['tab', t.pin && 'pinned', t.id === state.active && 'active', view() && isShown(t.id) && 'shown', !l && 'asleep', l?.working && 'working', wantsYou(t) && 'waiting', asking(t) && 'asking', drag?.moved && drag.id === t.id && 'dragging'];
   const e = el('div', { className: cls.filter(Boolean).join(' '), title: [label(t), t.now, statusText(t)].filter(Boolean).join('\n'), data: { tab: t.id } },
     kindEl(t.agent),
-    el('span', { className: 'label' }, label(t)), closeBtn());
+    el('span', { className: 'label' }, label(t)), ...(t.pin ? [] : [closeBtn()]));
+  if (t.pin) e.style.setProperty('--g', groupOf(t.id).color);
   e.setAttribute('role', 'tab');
   e.setAttribute('aria-selected', t.id === state.active);
   return e;
@@ -516,13 +542,18 @@ addEventListener('pointermove', (e) => {
   hideDrop();
   const over = hit(e, '.tab');
   if (!over || over.dataset.tab === drag.id || PAGES[over.dataset.tab]) return;
-  const a = groupOf(drag.id), b = groupOf(over.dataset.tab), r = over.getBoundingClientRect();
-  const [list, from, to] = a === b
+  const me = findTab(drag.id), other = findTab(over.dataset.tab);
+  if (!me.pin !== !other.pin) return;
+  const a = groupOf(drag.id), b = groupOf(over.dataset.tab), pins = pinned(), r = over.getBoundingClientRect();
+  const [list, from, to] = me.pin
+    ? [pins, pins.indexOf(me), pins.indexOf(other)]
+    : a === b
     ? [a.tabs, a.tabs.findIndex((t) => t.id === drag.id), a.tabs.findIndex((t) => t.id === over.dataset.tab)]
     : [state.groups, state.groups.indexOf(a), state.groups.indexOf(b)];
   const mid = r.left + r.width / 2;
   if (from < to ? e.clientX < mid : e.clientX > mid) return;
   list.splice(to, 0, ...list.splice(from, 1));
+  if (me.pin) pins.forEach((t, i) => { t.pin = i + 1; });
   render(); save();
 });
 function endDrag(ok) {
@@ -547,7 +578,7 @@ $('strip').addEventListener('click', (e) => {
   }
 });
 $('strip').addEventListener('dblclick', (e) => { const tab = hit(e, '.tab'); if (tab && !hit(e, '.x')) rename(tab.dataset.tab); });
-$('strip').addEventListener('auxclick', (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) closeTab(tab.dataset.tab); });
+$('strip').addEventListener('auxclick', (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1 && !findTab(tab.dataset.tab)?.pin) closeTab(tab.dataset.tab); });
 $('strip').addEventListener('wheel', (e) => { $('strip').scrollLeft += e.deltaY; }, { passive: true });
 
 /* ---------- Menu ---------- */
@@ -571,6 +602,8 @@ addEventListener('contextmenu', (e) => {
     const id = tab.dataset.tab, cwd = groupOf(id).cwd;
     menu(e.clientX, e.clientY, [
       ['Ganti nama', () => rename(id), 'F2'],
+      [findTab(id).pin ? 'Lepas sematan' : 'Sematkan tab', () => togglePin(id)],
+      ['Duplikat tab', () => duplicate(id)],
       ['Mulai ulang', () => restart(id)], null,
       ['Taruh di kiri', () => dockWhole(id, 'left')],
       ['Taruh di kanan', () => dockWhole(id, 'right')],
@@ -596,7 +629,7 @@ addEventListener('contextmenu', (e) => {
     ]);
   }
 });
-async function closeMany(tabs) { for (const t of [...tabs]) await closeTab(t.id); }
+async function closeMany(tabs) { for (const t of tabs.filter((x) => !x.pin)) await closeTab(t.id); }
 async function restart(id) {
   const t = findTab(id), l = live.get(id);
   if (!t) return;
@@ -837,7 +870,7 @@ addEventListener('keydown', (e) => {
   if (c && e.key === 'Tab') run = () => step(s ? -1 : 1);
   else if (c && !s && e.code === 'KeyT') run = () => activate('new');
   else if (c && s) run = {
-    KeyT: () => reopenClosed(), KeyH: () => activate('history'), KeyW: () => closeTab(state.active), KeyF: openFind, KeyJ: nextWaiting,
+    KeyT: () => reopenClosed(), KeyH: () => activate('history'), KeyW: () => askClose(state.active), KeyF: openFind, KeyJ: nextWaiting,
     KeyA: () => $('address').focus(), Equal: () => zoom(1), Minus: () => zoom(-1),
   }[e.code];
   else if (c && /^Digit[1-9]$/.test(e.code)) {

@@ -131,7 +131,7 @@ function layoutStage() {
       box.style.cssText = `left:${pct(r.x)};top:${pct(r.y)};width:${pct(r.w)};height:${HEAD}px`;
       box.append(el('span', { className: 'kind' }), el('span', { className: 'label' }),
         el('button', { className: 'glyph', title: 'Tampilkan sendiri (keluar dari layar terbagi)', ariaLabel: 'Keluarkan dari layar terbagi', onclick: () => undock(r.leaf.tab) }, '\uE740'),
-        el('button', { className: 'glyph', title: 'Tutup tab', ariaLabel: 'Tutup tab', onclick: () => closeTab(r.leaf.tab) }, '\uE8BB'));
+        el('button', { className: 'glyph', title: 'Tutup tab', ariaLabel: 'Tutup tab', onclick: () => askClose(r.leaf.tab) }, '\uE8BB'));
     } else {
       box.style.inset = inset(r, 4, 4, 4, 4);
       fillSlot(box, r.leaf, v);

@@ -22,6 +22,17 @@ def find_exe():
     return max(found, key=os.path.getmtime)
 
 
+def clear(folder):
+    """Hapus hasil tes sebelumnya, termasuk file read-only seperti isi .git buatan Codex."""
+    for root, _, files in os.walk(folder):
+        for f in files:
+            try:
+                os.chmod(os.path.join(root, f), 0o666)
+            except OSError:
+                pass
+    shutil.rmtree(folder, ignore_errors=True)
+
+
 def fake_home(home, folders):
     """USERPROFILE tiruan berisi 6 percakapan Claude untuk tiap folder."""
     for d in (r'AppData\Local\Temp', r'AppData\Roaming', r'AppData\LocalLow'):
@@ -39,7 +50,7 @@ def fake_home(home, folders):
 class App:
     def __init__(self, name, port, real_home=False):
         self.name, self.port, self.dir = name, port, os.path.join(OUT, name)
-        shutil.rmtree(self.dir, ignore_errors=True)
+        clear(self.dir)
         self.data = os.path.join(self.dir, 'data')
         os.makedirs(self.data)
         self.work = [os.path.join(self.dir, 'kerja', n) for n in ('alfa', 'beta', 'gama', 'delta')]

@@ -22,6 +22,8 @@
 ### Tab seperti browser
 - Tab otomatis dikelompokkan per folder, masing-masing dengan warna sendiri.
 - Geser untuk mengurutkan, klik nama grup untuk melipat, klik dua kali untuk mengganti nama, klik tengah untuk menutup.
+- Sematkan tab penting: tampil kecil di paling kiri dan tidak tertutup karena salah pencet.
+- Duplikat tab untuk membuka tab baru di folder yang sama. AI agent dibuka dengan percakapan baru.
 - Tab yang telanjur ditutup bisa dibuka lagi.
 - Klik kanan pada tab, grup, atau bookmark untuk pilihan lain.
 
@@ -103,6 +105,7 @@ PowerTabs mengecek versi baru saat dibuka dan tiap 4 jam, mengunduhnya di belaka
 
 ### Lain-lain
 - Pencarian di dalam terminal, link yang bisa dibuka dengan Ctrl+klik, perbesar dan perkecil huruf.
+- Seret file atau gambar dari Explorer ke terminal untuk menempelkan path-nya, praktis untuk memberi gambar ke AI agent.
 - Salin dan tempel dengan Ctrl+C/Ctrl+V atau klik kanan.
 - Opsi buka otomatis saat Windows nyala.
 

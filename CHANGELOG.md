@@ -9,6 +9,9 @@
 - Pilihan agent yang dibuka Ctrl+Enter.
 - Status Claude Code kini dikirim oleh Claude sendiri lewat hooks: bekerja, minta izin, selesai, atau berhenti karena error.
 - Tab yang minta izin bertanda seru sampai dijawab, dan didahulukan saat melompat ke tab yang menunggu.
+- Sematkan tab: tampil kecil di paling kiri dan tidak tertutup karena salah pencet.
+- Duplikat tab.
+- Seret file atau gambar ke terminal untuk menempelkan path-nya.
 - Notifikasi Windows saat AI agent selesai, butuh jawaban, atau berhenti karena error. Klik untuk langsung ke tabnya. Bisa dimatikan dari menu.
 
 ### Diubah

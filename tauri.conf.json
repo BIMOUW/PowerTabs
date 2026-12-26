@@ -18,7 +18,7 @@
         "decorations": false,
         "backgroundColor": "#0a1a30",
         "theme": "Dark",
-        "dragDropEnabled": false
+        "dragDropEnabled": true
       }
     ],
     "security": {

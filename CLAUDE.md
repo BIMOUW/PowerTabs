@@ -38,7 +38,7 @@ Tes menjalankan exe asli lewat Chrome DevTools Protocol, dengan data dan folder 
 ```powershell
 pip install -r tests/requirements.txt
 cargo build --release
-python tests/run.py            # tab, sesi, tema, layar terbagi, status, AI agent; berjalan bersamaan, 1-2 menit
+python tests/run.py            # tab, sesi, sematan, tema, layar terbagi, status, AI agent; berjalan bersamaan, 1-2 menit
 python tests/split_test.py     # satu bagian saja
 python tests/update_test.py    # auto update, build dua installer uji dulu (lama)
 ```
@@ -65,13 +65,14 @@ python tests/update_test.py    # auto update, build dua installer uji dulu (lama
 | `ui/agents.js` | Daftar agent, baca status dari judul terminal, migrasi sesi lama |
 | `ui/app.js` | State, tab, terminal, address bar, History, menu, shortcut, startup |
 | `ui/split.js` | Layar terbagi |
+| `ui/files.js` | Seret file dari Explorer ke terminal |
 | `ui/themes.js` | Tema bawaan dan editor tema |
 | `ui/updates.js` | Notifikasi dan alur pembaruan |
 | `ui/boot.js`, `ui/splash.css` | Splash screen |
 | `tests/` | Tes otomatis, `drive.py` berisi pengendali aplikasinya |
 | `installer.nsh` | Hook NSIS: bersihkan pemasangan lama, autostart |
 
-UI tidak memakai framework, npm, atau bundler. Semua file dimuat sebagai `<script>` biasa di `index.html` dan berbagi satu scope global: hindari nama kembar, dan perhatikan urutan muat (`themes` → `agents` → `app` → `split` → `updates`). Pustaka pihak ketiga ada di `ui/vendor/`.
+UI tidak memakai framework, npm, atau bundler. Semua file dimuat sebagai `<script>` biasa di `index.html` dan berbagi satu scope global: hindari nama kembar, dan perhatikan urutan muat (`themes` → `agents` → `app` → `split` → `files` → `updates`). Pustaka pihak ketiga ada di `ui/vendor/`.
 
 Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin yang dipanggil dari JS perlu izin di `capabilities/default.json`. CSP melarang script inline dan sumber dari luar.
 

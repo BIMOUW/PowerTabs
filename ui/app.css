@@ -31,6 +31,10 @@ button { background: none; border: 0; padding: 0; cursor: default; }
 .tab:hover { background: var(--pop); color: var(--text); }
 .tab.active { background: var(--bar); color: var(--text); }
 .tab.asleep .kind { opacity: .45; }
+.pins { display: flex; flex-shrink: 0; margin-right: 6px; }
+.tab.pinned { width: 40px; padding: 0; justify-content: center; border-bottom: 2px solid var(--g); }
+.tab.pinned .label { display: none; }
+.tab.pinned:has(input) { width: 176px; padding: 0 6px 0 10px; }
 .tab .label { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tab input { flex: 1; min-width: 0; background: var(--field); border: 0; border-radius: 4px; padding: 2px 5px; user-select: text; }
 .kind { flex: none; font: 700 11px "Cascadia Mono", monospace; color: var(--work); }
