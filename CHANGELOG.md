@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.5.0 - 2026-12-26
 
 ### Ditambahkan
 - Dukungan untuk Codex, Gemini CLI, GitHub Copilot CLI, dan OpenCode, dengan ikon dan warna sendiri. Agent yang terpasang dikenali otomatis.
