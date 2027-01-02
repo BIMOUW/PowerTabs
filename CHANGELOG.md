@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.6.1 - 2027-01-02
 
 ### Ditambahkan
 - Konfirmasi saat menutup PowerTabs atau memasang pembaruan bisa menampilkan tab mana yang masih bekerja. Klik salah satu untuk membatalkan dan pindah ke tab itu.
