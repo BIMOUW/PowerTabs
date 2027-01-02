@@ -119,7 +119,7 @@ Kursor terminal berubah bentuk menjadi logo, lalu membesar menjadi jendela aplik
 ![Animasi splash](docs/splash.gif)
 
 ### Pembaruan otomatis
-PowerTabs mengecek versi baru saat dibuka dan tiap 4 jam, mengunduhnya di belakang, lalu memberi tahu di pojok kanan bawah. Klik **Pasang sekarang** dan aplikasi terbuka lagi dengan semua tab. Setiap pembaruan bertanda tangan digital dan ditolak kalau tidak cocok. Bisa dimatikan dari menu.
+PowerTabs mengecek versi baru saat dibuka dan tiap 4 jam, mengunduhnya di belakang, lalu memasangnya tanpa jendela setup saat kamu menutup aplikasi. Kalau tidak mau menunggu, klik **Mulai ulang sekarang** di pojok kanan bawah dan semua tab kembali dalam beberapa detik. Setiap pembaruan bertanda tangan digital dan ditolak kalau tidak cocok. Bisa dimatikan dari menu.
 
 ![Notifikasi pembaruan](docs/pembaruan.png)
 

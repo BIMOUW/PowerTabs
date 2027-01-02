@@ -51,7 +51,7 @@
         "https://github.com/BIMOUW/PowerTabs/releases/latest/download/latest.json"
       ],
       "windows": {
-        "installMode": "passive"
+        "installMode": "quiet"
       }
     }
   }

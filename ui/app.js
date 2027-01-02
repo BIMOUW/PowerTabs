@@ -675,7 +675,7 @@ $('menu').onclick = async () => {
 // Dipakai menu dan kotak perintah.
 function menuItems(auto) {
   return [
-    ...(updateReady ? [[`Pasang pembaruan ${updateReady}`, installUpdate], null] : []),
+    ...(updateReady ? [[`Mulai ulang untuk memasang ${updateReady}`, installUpdate], null] : []),
     ['Tab baru', () => activate('new'), 'Ctrl+T'],
     ['Cari aksi, tab, atau folder', openCommands, 'Ctrl+Shift+P'],
     ['History', () => activate('history'), 'Ctrl+Shift+H'],
@@ -941,6 +941,7 @@ win.onCloseRequested(async (e) => {
   saveNow();
   quitting = true;
   await saving;
+  await installOnClose();
   win.destroy();
 });
 

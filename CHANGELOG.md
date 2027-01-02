@@ -1,5 +1,10 @@
 # Changelog
 
+## Belum dirilis
+
+### Diubah
+- Pembaruan dipasang seperti di browser: tanpa jendela setup, otomatis saat PowerTabs ditutup, atau langsung lewat **Mulai ulang sekarang**.
+
 ## 0.6.1 - 2027-01-02
 
 ### Ditambahkan

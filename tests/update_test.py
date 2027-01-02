@@ -4,7 +4,7 @@ Membangun dua versi dengan kunci sementara, memasang yang lama, memperbaruinya d
 lalu mencopotnya. Pemasangan PowerTabs asli dan kunci rilis tidak dipakai. Build pertama lama;
 tambahkan --pakai-build-lama untuk memakai installer dari percobaan sebelumnya.
 """
-import http.server, threading
+import ctypes, http.server, threading
 from drive import *
 
 OLD, NEW, PORT, WEB = '9.0.0', '9.0.1', 9351, 9352
@@ -78,6 +78,26 @@ def version():
     return r.stdout.strip()
 
 
+windows = set()  # jendela installer yang sempat terlihat
+
+
+def watch():
+    @ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    def each(h, _):
+        if user.IsWindowVisible(ctypes.c_void_p(h)):
+            title, kind = ctypes.create_unicode_buffer(200), ctypes.create_unicode_buffer(50)
+            user.GetWindowTextW(ctypes.c_void_p(h), title, 200)
+            user.GetClassNameW(ctypes.c_void_p(h), kind, 50)
+            if 'PowerTabsUji' in title.value and kind.value == '#32770':
+                windows.add(title.value)
+        return True
+    user = ctypes.windll.user32
+    while True:
+        user.EnumWindows(each, None)
+        time.sleep(.05)
+
+
+threading.Thread(target=watch, daemon=True).start()
 threading.Thread(target=http.server.ThreadingHTTPServer(('127.0.0.1', WEB), Server).serve_forever, daemon=True).start()
 os.environ.pop('POWERTABS_DATA', None)
 shutil.rmtree(os.path.join(ROAMING, 'id.powertabs.uji'), ignore_errors=True)
@@ -122,7 +142,29 @@ try:
     ok('notifikasi sudah diperbarui', b.js(f"!$('notice').hidden&&$('notice').innerText.includes('diperbarui ke {NEW}')"))
     b.js('checkUpdate(true)')
     ok('sudah versi terbaru', b.wait(lambda: 'terbaru' in b.js("$('toast').textContent"), 8))
+    ok('tanpa jendela setup', not windows, windows)
+    running = lambda: 'powertabsuji' in subprocess.run(['tasklist'], capture_output=True, text=True).stdout.lower()
+    b.js('state.restore=true;save()')  # dimatikan di atas untuk menguji resumeOnce
     b.js('win.close()')
+    ok('tutup biasa tanpa pembaruan', b.wait(lambda: not running(), 10))
+
+    # Dari versi lama lagi: kali ini cukup ditutup.
+    subprocess.run([setup(OLD), '/S'], check=True)
+    ok('kembali ke versi lama', version().startswith(OLD), version())
+    p = subprocess.Popen([EXE])
+    c = Installed()
+    ok('versi lama terbuka dengan dua tab', c.js('allTabs().length') == 2)
+    c.js('checkUpdate(true)')
+    ok('siap dipasang saat ditutup', c.wait(lambda: c.js("!!updateReady&&$('notice').textContent.includes('saat kamu menutup')"), 15))
+    c.js('void win.close()')
+    ok('terpasang saat ditutup', c.wait(lambda: version().startswith(NEW), 20), version())
+    time.sleep(4)
+    ok('tidak terbuka sendiri, tanpa jendela setup', not running() and not windows, windows)
+    p = subprocess.Popen([EXE])
+    d = Installed()
+    ok('dibuka lagi sudah versi baru', d.wait(lambda: d.js('state.version') == NEW, 5), d.js('state.version'))
+    ok('dibuka lagi dengan semua tab', d.js('allTabs().map(t=>t.now)') == [first, second], d.js('[state.restore,state.groups,state.previous]'))
+    d.js('win.close()')
     time.sleep(2.5)
 finally:
     if p and p.poll() is None:

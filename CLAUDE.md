@@ -107,7 +107,7 @@ Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin y
 
 **Cegah tidur.** `stayAwake()` memegang power request Windows selama ada agent bekerja, dan melepasnya semenit setelah yang terakhir selesai.
 
-**Pembaruan.** `resumeOnce` membuat tab kembali setelah update walaupun pengguna mematikan "Lanjutkan sesi terakhir".
+**Pembaruan.** Installer berjalan tanpa jendela (`installMode: quiet`) saat aplikasi ditutup (`installOnClose()`) atau lewat **Mulai ulang sekarang**. Installer menghentikan semua proses `powertabs.exe`, jadi tidak bisa dijalankan selagi aplikasi dipakai. `resumeOnce` membuat tab kembali setelah update walaupun pengguna mematikan "Lanjutkan sesi terakhir".
 
 ## Rilis
 

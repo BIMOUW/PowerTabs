@@ -25,10 +25,10 @@ pub async fn update_fetch(app: AppHandle, pending: State<'_, Pending>) -> Result
     Ok(Some(version))
 }
 
-/// Jalankan installer. Kalau berhasil, aplikasi keluar dan installer membukanya lagi.
+/// Jalankan installer tanpa jendela. Kalau berhasil, aplikasi keluar; `restart` membukanya lagi setelah terpasang.
 #[tauri::command(async)]
-pub fn update_install(pending: State<'_, Pending>) -> Result<(), String> {
+pub fn update_install(pending: State<'_, Pending>, restart: bool) -> Result<(), String> {
     let guard = pending.0.lock().unwrap();
     let (update, bytes) = guard.as_ref().ok_or("Belum ada pembaruan yang diunduh")?;
-    update.install(bytes).map_err(err)
+    update.clone().restart_after_install(restart).install(bytes).map_err(err)
 }
