@@ -1,6 +1,6 @@
 [package]
 name = "powertabs"
-version = "0.6.1"
+version = "0.6.2"
 edition = "2021"
 description = "PowerShell dengan tab seperti browser"
 license = "MIT"
