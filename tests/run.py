@@ -3,7 +3,7 @@ import os, subprocess, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 os.makedirs(os.path.join(here, 'hasil'), exist_ok=True)
-tests = ['main', 'theme', 'split', 'status', 'agent', 'tab'] + (['claude'] if os.environ.get('PT_CLAUDE_DIR') else [])
+tests = ['main', 'theme', 'split', 'status', 'agent', 'tab', 'palette'] + (['claude'] if os.environ.get('PT_CLAUDE_DIR') else [])
 running = []
 for t in tests:
     log = os.path.join(here, 'hasil', t + '.log')

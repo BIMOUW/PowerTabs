@@ -38,7 +38,7 @@ Tes menjalankan exe asli lewat Chrome DevTools Protocol, dengan data dan folder 
 ```powershell
 pip install -r tests/requirements.txt
 cargo build --release
-python tests/run.py            # tab, sesi, sematan, tema, layar terbagi, status, AI agent; berjalan bersamaan, 1-2 menit
+python tests/run.py            # tab, sesi, sematan, tema, layar terbagi, status, AI agent, kotak perintah, workspace; berjalan bersamaan, 1-2 menit
 python tests/split_test.py     # satu bagian saja
 python tests/update_test.py    # auto update, build dua installer uji dulu (lama)
 ```
@@ -60,19 +60,22 @@ python tests/update_test.py    # auto update, build dua installer uji dulu (lama
 | `src/agents.rs` | Agent yang terpasang, perintah melanjutkan percakapan, riwayat Codex |
 | `src/hooks.rs` | Status Claude lewat hooks: file `--settings` dan `powertabs.exe --hook` |
 | `src/toast.rs` | Notifikasi Windows per tab |
+| `src/awake.rs` | Cegah komputer tidur selama agent bekerja |
 | `src/folders.rs` | Membaca `~/.claude/projects` untuk daftar folder dan History, saran folder |
 | `src/updates.rs` | Unduh, verifikasi, dan pasang pembaruan |
 | `ui/agents.js` | Daftar agent, baca status dari judul terminal, migrasi sesi lama |
 | `ui/app.js` | State, tab, terminal, address bar, History, menu, shortcut, startup |
 | `ui/split.js` | Layar terbagi |
 | `ui/files.js` | Seret file dari Explorer ke terminal |
+| `ui/palette.js` | Kotak perintah, cari di semua tab, isian nama |
+| `ui/workspaces.js` | Simpan dan buka workspace |
 | `ui/themes.js` | Tema bawaan dan editor tema |
 | `ui/updates.js` | Notifikasi dan alur pembaruan |
 | `ui/boot.js`, `ui/splash.css` | Splash screen |
 | `tests/` | Tes otomatis, `drive.py` berisi pengendali aplikasinya |
 | `installer.nsh` | Hook NSIS: bersihkan pemasangan lama, autostart |
 
-UI tidak memakai framework, npm, atau bundler. Semua file dimuat sebagai `<script>` biasa di `index.html` dan berbagi satu scope global: hindari nama kembar, dan perhatikan urutan muat (`themes` → `agents` → `app` → `split` → `files` → `updates`). Pustaka pihak ketiga ada di `ui/vendor/`.
+UI tidak memakai framework, npm, atau bundler. Semua file dimuat sebagai `<script>` biasa di `index.html` dan berbagi satu scope global: hindari nama kembar, dan perhatikan urutan muat (`themes` → `agents` → `app` → `split` → `files` → `palette` → `workspaces` → `updates`). Pustaka pihak ketiga ada di `ui/vendor/`.
 
 Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin yang dipanggil dari JS perlu izin di `capabilities/default.json`. CSP melarang script inline dan sumber dari luar.
 
@@ -97,6 +100,12 @@ Command Tauri baru harus didaftarkan di `src/main.rs`. API jendela atau plugin y
 **Terminal.** Dibuat saat tab pertama kali ditampilkan, bukan semuanya saat startup. WebGL hanya dipakai tab yang terlihat. Halaman tidak boleh dimuat ulang (F5, Ctrl+R): semua terminal akan mati.
 
 **Layar terbagi.** Pohon berisi cabang `{ dir, ratio, a, b }` dan daun `{ tab }`, `tab: null` berarti kosong. Satu tab paling banyak ada di satu layout.
+
+**Kotak perintah.** Aksinya diambil dari `menuItems()` dan `tabItems()`, jadi menu baru otomatis ikut bisa dicari. Mode lain cukup objek `{ placeholder, find }`.
+
+**Workspace.** Tab di `state.workspaces` memakai ID tab aslinya: yang masih terbuka tidak dibuka lagi, dan `followChats()` menjaga percakapannya tetap yang terakhir. ID tab karena itu tidak boleh dobel; jalur baru yang membuka tab lama harus mengeceknya dulu dengan `findTab()`.
+
+**Cegah tidur.** `stayAwake()` memegang power request Windows selama ada agent bekerja, dan melepasnya semenit setelah yang terakhir selesai.
 
 **Pembaruan.** `resumeOnce` membuat tab kembali setelah update walaupun pengguna mematikan "Lanjutkan sesi terakhir".
 

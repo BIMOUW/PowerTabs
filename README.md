@@ -44,6 +44,18 @@ Lihat beberapa tab sekaligus, seperti Snap di Windows 11.
 
 ![Layar terbagi](docs/layar-terbagi.png)
 
+### Workspace
+Simpan satu set tab beserta tata letaknya, misalnya "Toko Online" berisi Claude, server, dan log, lalu buka semuanya dengan satu klik dari halaman tab baru.
+
+- Simpan semua tab dari menu, satu grup dari klik kanan nama grup, atau satu layar terbagi dari klik kanan tabnya.
+- AI agent melanjutkan percakapan terakhirnya. Tab yang masih terbuka tidak dibuka dua kali.
+- PowerShell kembali ke foldernya, tetapi perintah seperti `npm run dev` perlu dijalankan lagi.
+- Klik kanan workspace untuk mengganti nama, menutup semua tabnya, atau menghapusnya. Simpan dengan nama yang sama untuk memperbarui isinya.
+
+### Cari apa saja
+- **Ctrl+Shift+P** membuka kotak perintah: semua aksi, tab, workspace, folder, dan tema dalam satu pencarian.
+- **Ctrl+Shift+G** mencari teks di semua terminal yang terbuka. Pilih hasilnya untuk langsung ke tab dan barisnya.
+
 ### Berbagai AI agent
 Agent yang terpasang dikenali sendiri dan muncul di halaman tab baru, menu klik kanan, dan layar terbagi, masing-masing dengan ikon dan warnanya. Agent yang diketik langsung di terminal juga dikenali. Kalau punya lebih dari satu, pilih yang dibuka **Ctrl+Enter** dari menu.
 
@@ -67,6 +79,8 @@ Untuk Claude Code, Codex, dan Gemini, statusnya dikirim oleh agent itu sendiri, 
 Kalau PowerTabs sedang tidak dipakai, muncul juga **notifikasi Windows** dengan nama proyeknya. Klik untuk langsung ke tabnya. Notifikasi hilang sendiri setelah tabnya dilihat, dan bisa dimatikan dari menu.
 
 Claude memakai [hooks](https://code.claude.com/docs/en/hooks), Codex dan Gemini memakai judul terminal. Semuanya hanya berlaku di dalam PowerTabs; file pengaturan agent milikmu tidak diubah.
+
+Selama agent bekerja, komputer juga dijaga supaya tidak tidur sendiri. Layar tetap boleh mati, dan komputer boleh tidur lagi semenit setelah agent selesai atau menunggu jawabanmu. Bisa dimatikan dari menu.
 
 ### Sesi kembali, termasuk setelah mati listrik
 - Susunan tab ditulis ke disk setiap ada perubahan, dengan file cadangan kalau file utama rusak.
@@ -123,17 +137,21 @@ PowerTabs mengecek versi baru saat dibuka dan tiap 4 jam, mengunduhnya di belaka
 | Ctrl+Shift+J | Lompat ke tab yang menunggu |
 | Ctrl+Shift+H | History |
 | Ctrl+Shift+F | Cari di tab ini |
+| Ctrl+Shift+G | Cari di semua tab |
+| Ctrl+Shift+P | Kotak perintah: cari aksi, tab, workspace, folder, atau tema |
 | Ctrl + / Ctrl - / Ctrl 0 | Ukuran huruf |
 | F2 | Ganti nama tab |
 | Shift+Enter | Baris baru di AI agent |
 
 ## Data dan privasi
 
-PowerTabs tidak mengirim data apa pun tentang kamu. Satu-satunya koneksi keluar adalah mengecek dan mengunduh pembaruan dari GitHub, dan itu bisa dimatikan. Yang disimpan hanya susunan tab, bookmark, dan pengaturan, di `%APPDATA%\id.powertabs.desktop\state.json`. Isi layar terminal sengaja tidak disimpan karena bisa memuat password. Daftar History dibaca langsung dari `%USERPROFILE%\.claude\projects` dan `%USERPROFILE%\.codex`.
+PowerTabs tidak mengirim data apa pun tentang kamu. Satu-satunya koneksi keluar adalah mengecek dan mengunduh pembaruan dari GitHub, dan itu bisa dimatikan. Yang disimpan hanya susunan tab, workspace, bookmark, dan pengaturan, di `%APPDATA%\id.powertabs.desktop\state.json`. Isi layar terminal sengaja tidak disimpan karena bisa memuat password. Daftar History dibaca langsung dari `%USERPROFILE%\.claude\projects` dan `%USERPROFILE%\.codex`.
 
 ## Batasan yang diketahui
 
 - Proses yang sedang berjalan dan teks lama di layar tidak ikut kembali setelah aplikasi ditutup.
+- Menutup layar laptop atau memilih Sleep sendiri tetap menidurkan komputer. Di laptop dengan Modern Standby yang memakai baterai, Windows juga bisa tetap tidur beberapa menit setelah batas waktunya.
+- Cari di semua tab hanya mencakup tab yang sudah dibuka sejak aplikasi dijalankan.
 - Status Claude Code kembali ditebak dari output kalau hooks dimatikan (`disableAllHooks`), `claude` dijalankan dengan `--settings` sendiri, atau versinya belum mendukung.
 - Status Codex dan Gemini memakai judul terminal, jadi kembali ditebak kalau judul itu dimatikan di pengaturannya.
 - Versi lama Gemini atau Copilot tanpa opsi `--session-id` tetap jalan, tetapi percakapannya tidak dilanjutkan.
@@ -164,6 +182,7 @@ cargo run --release                                  # jalankan
 | `src/folders.rs` | Folder dan history Claude Code |
 | `src/hooks.rs` | Status Claude Code |
 | `src/toast.rs` | Notifikasi Windows |
+| `src/awake.rs` | Cegah komputer tidur |
 | `src/shell.ps1` | Pelacak folder dan percakapan di tiap tab |
 | `src/main.rs` | Penyimpanan sesi, clipboard, autostart |
 | `src/updates.rs` | Pembaruan otomatis |

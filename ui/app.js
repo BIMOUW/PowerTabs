@@ -6,7 +6,7 @@ const $ = (id) => document.getElementById(id);
 const COLORS = ['#7db7ff', '#ffb37a', '#8fe0a8', '#f59ac0', '#c4a7ff', '#7fe0dc', '#ffe08a', '#ff9a90'];
 // Yang disimpan ke disk. Grup = satu folder; tab selalu berada di grup foldernya.
 let state = { groups: [], active: 'new', favorites: [], recents: [], closed: [], fontSize: 14, restore: true, previous: null,
-  themeId: 'navy', themes: [], layouts: [], autoUpdate: true, notify: true, agent: 'claude', font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
+  themeId: 'navy', themes: [], layouts: [], workspaces: [], autoUpdate: true, notify: true, awake: true, agent: 'claude', font: 'Cascadia Mono', cursorStyle: 'block', cursorBlink: true };
 let agentDirs = [];
 const live = new Map(); // tab.id -> terminal yang sedang hidup
 const PAGES = { new: 'Tab baru', history: 'History', theme: 'Tema' };
@@ -66,6 +66,7 @@ function save() {
 }
 function saveNow() {
   clearTimeout(saveTimer);
+  followChats();
   saving = saving.then(() => invoke('save_state', { state })).catch((e) => toast('Sesi gagal disimpan: ' + e));
   return saving;
 }
@@ -173,11 +174,13 @@ function reopenClosed(c = state.closed[0]) {
 }
 
 function restorePrevious() {
+  const first = state.previous[0].tabs[0].id;
   for (const old of state.previous) {
+    old.tabs = old.tabs.filter((t) => !findTab(t.id)); // bisa sudah dibuka lewat workspace
+    if (!old.tabs.length) continue;
     const g = state.groups.find((x) => key(x.cwd) === key(old.cwd));
     if (g) g.tabs.push(...old.tabs); else state.groups.push(old);
   }
-  const first = state.previous[0].tabs[0].id;
   state.previous = null;
   pages.delete('new');
   activate(first);
@@ -415,8 +418,20 @@ function setStatus(t, l, status) {
   if (status === 'kerja') l.last = Date.now();
   else l.burst = l.last = 0;
   l.working = status === 'kerja';
+  stayAwake();
   if (status !== 'kerja' && status !== 'diam') needsYou(t, l);
   render();
+}
+// Komputer tidak tidur sendiri selama agent bekerja. Dilepas semenit setelah yang terakhir selesai,
+// karena jeda singkat di antara langkah bisa terbaca sebagai selesai.
+let awake = false, lastWork = 0;
+function stayAwake() {
+  const now = Date.now();
+  if ([...live].some(([id, l]) => l.working && findTab(id)?.agent)) lastWork = now;
+  const want = state.awake && lastWork > 0 && now - lastWork < 60000;
+  if (want === awake) return;
+  awake = want;
+  invoke('keep_awake', { on: want }).catch((e) => console.warn('keep_awake', e));
 }
 const asking = (t) => live.get(t.id)?.status === 'izin';
 // Izin tetap menunggu walaupun tabnya sudah sempat dilihat.
@@ -440,6 +455,7 @@ setInterval(() => {
     changed = true;
     if (!working && !l.status && l.last - l.burst > 3000) needsYou(findTab(id), l);
   }
+  stayAwake();
   if (changed) render();
 }, 500);
 win.onFocusChanged(({ payload }) => {
@@ -592,35 +608,43 @@ function menu(x, y, items) {
   }));
   box.hidden = false;
   box.style.left = Math.min(x, innerWidth - box.offsetWidth - 8) + 'px';
-  box.style.top = Math.min(y, innerHeight - box.offsetHeight - 8) + 'px';
+  box.style.top = Math.max(8, Math.min(y, innerHeight - box.offsetHeight - 8)) + 'px';
 }
 addEventListener('pointerdown', (e) => { if (!e.target.closest('#ctx')) $('ctx').hidden = true; }, true);
+const tabItems = (id) => {
+  const cwd = groupOf(id).cwd, v = layoutOf(id);
+  return [
+    ['Ganti nama', () => rename(id), 'F2'],
+    [findTab(id).pin ? 'Lepas sematan' : 'Sematkan tab', () => togglePin(id)],
+    ['Duplikat tab', () => duplicate(id)],
+    ['Mulai ulang', () => restart(id)], null,
+    ['Taruh di kiri', () => dockWhole(id, 'left')],
+    ['Taruh di kanan', () => dockWhole(id, 'right')],
+    ...(v ? [['Keluarkan dari layar terbagi', () => undock(id)],
+      ['Simpan layar terbagi ini sebagai workspace', () => saveWorkspace(leaves(v.root).map((x) => x.tab).filter(Boolean))]] : []), null,
+    ['PowerShell baru di folder ini', () => openTab(cwd, false)],
+    ...agents().map((a) => [`${AGENTS[a].name} baru di folder ini`, () => openTab(cwd, a)]), null,
+    ['Tutup tab', () => closeTab(id), 'Ctrl+Shift+W'],
+    ['Tutup tab lain di grup ini', () => closeMany(groupOf(id).tabs.filter((t) => t.id !== id))],
+  ];
+};
 addEventListener('contextmenu', (e) => {
   if (!e.target.closest('input')) e.preventDefault();
   const tab = e.target.closest('.tab'), chip = e.target.closest('.chip'), mark = e.target.closest('[data-mark]');
+  const space = state.workspaces.find((w) => w.id === e.target.closest('[data-workspace]')?.dataset.workspace);
   if (tab && !PAGES[tab.dataset.tab]) {
-    const id = tab.dataset.tab, cwd = groupOf(id).cwd;
-    menu(e.clientX, e.clientY, [
-      ['Ganti nama', () => rename(id), 'F2'],
-      [findTab(id).pin ? 'Lepas sematan' : 'Sematkan tab', () => togglePin(id)],
-      ['Duplikat tab', () => duplicate(id)],
-      ['Mulai ulang', () => restart(id)], null,
-      ['Taruh di kiri', () => dockWhole(id, 'left')],
-      ['Taruh di kanan', () => dockWhole(id, 'right')],
-      ...(layoutOf(id) ? [['Keluarkan dari layar terbagi', () => undock(id)]] : []), null,
-      ['PowerShell baru di folder ini', () => openTab(cwd, false)],
-      ...agents().map((a) => [`${AGENTS[a].name} baru di folder ini`, () => openTab(cwd, a)]), null,
-      ['Tutup tab', () => closeTab(id), 'Ctrl+Shift+W'],
-      ['Tutup tab lain di grup ini', () => closeMany(groupOf(id).tabs.filter((t) => t.id !== id))],
-    ]);
+    menu(e.clientX, e.clientY, tabItems(tab.dataset.tab));
   } else if (chip) {
     const g = state.groups.find((v) => v.cwd === chip.dataset.group);
     menu(e.clientX, e.clientY, [
       ['PowerShell baru di sini', () => openTab(g.cwd, false)],
       ...agents().map((a) => [`${AGENTS[a].name} baru di sini`, () => openTab(g.cwd, a)]), null,
       ['Ganti warna', () => { g.color = COLORS[(COLORS.indexOf(g.color) + 1) % COLORS.length]; render(); save(); }],
+      ['Simpan grup ini sebagai workspace', () => saveWorkspace(g.tabs.map((t) => t.id))],
       ['Tutup semua tab di grup', () => closeMany(g.tabs)],
     ]);
+  } else if (space) {
+    menu(e.clientX, e.clientY, workspaceItems(space));
   } else if (mark) {
     menu(e.clientX, e.clientY, [
       ['Buka PowerShell', () => openTab(mark.dataset.mark, false)],
@@ -640,13 +664,19 @@ async function restart(id) {
 }
 $('menu').onclick = async () => {
   const r = $('menu').getBoundingClientRect();
-  const auto = await invoke('autostart_get').catch(() => false);
-  menu(r.right - 280, r.bottom + 4, [
+  menu(r.right - 280, r.bottom + 4, menuItems(await invoke('autostart_get').catch(() => false)));
+};
+// Dipakai menu dan kotak perintah.
+function menuItems(auto) {
+  return [
     ...(updateReady ? [[`Pasang pembaruan ${updateReady}`, installUpdate], null] : []),
     ['Tab baru', () => activate('new'), 'Ctrl+T'],
+    ['Cari aksi, tab, atau folder', openCommands, 'Ctrl+Shift+P'],
     ['History', () => activate('history'), 'Ctrl+Shift+H'],
     ['Buka lagi tab yang ditutup', () => reopenClosed(), 'Ctrl+Shift+T'],
-    ['Cari di tab ini', openFind, 'Ctrl+Shift+F'], null,
+    ['Cari di tab ini', openFind, 'Ctrl+Shift+F'],
+    ['Cari di semua tab', openEverywhere, 'Ctrl+Shift+G'],
+    ['Simpan semua tab sebagai workspace', () => saveWorkspace()], null,
     ['Tema dan warna', () => activate('theme')],
     ['Perbesar huruf', () => zoom(1), 'Ctrl +'],
     ['Perkecil huruf', () => zoom(-1), 'Ctrl -'], null,
@@ -666,6 +696,11 @@ $('menu').onclick = async () => {
       save();
       toast(state.notify ? 'Kamu akan diberi tahu saat agent selesai atau butuh jawaban' : 'Notifikasi Windows dimatikan');
     }],
+    [(state.awake ? '✓ ' : '') + 'Cegah komputer tidur saat agent bekerja', () => {
+      state.awake = !state.awake;
+      stayAwake(); save();
+      toast(state.awake ? 'Komputer tidak akan tidur sendiri selama agent bekerja' : 'Komputer boleh tidur walaupun agent masih bekerja');
+    }],
     [(state.autoUpdate ? '✓ ' : '') + 'Perbarui otomatis', () => {
       state.autoUpdate = !state.autoUpdate;
       save();
@@ -673,8 +708,8 @@ $('menu').onclick = async () => {
     }],
     ['Cek pembaruan', () => checkUpdate(true), state.version], null,
     ['Dukung PowerTabs', openSupport],
-  ]);
-};
+  ];
+}
 function zoom(d) {
   state.fontSize = d ? Math.min(28, Math.max(8, state.fontSize + d)) : 14;
   applyFont();
@@ -720,6 +755,7 @@ function renderNewTab() {
     const n = state.previous.reduce((sum, g) => sum + g.tabs.length, 0);
     parts.push(el('button', { className: 'go', onclick: restorePrevious }, `Pulihkan sesi terakhir (${n} tab)`));
   }
+  if (state.workspaces.length) parts.push(el('h2', {}, 'Workspace'), ...state.workspaces.map(workspaceRow));
   if (state.favorites.length) parts.push(el('h2', {}, 'Bookmark'), ...state.favorites.map(folderRow));
   if (rest.length) parts.push(el('h2', {}, 'Terakhir dipakai'), ...rest.map(folderRow));
   parts.push(el('button', { className: 'support-link', onclick: openSupport }, 'PowerTabs gratis. Dukung pengembangannya'));
@@ -857,11 +893,13 @@ findInput.onkeydown = (e) => {
   if (e.key === 'Enter') live.get(state.active)?.search[e.shiftKey ? 'findNext' : 'findPrevious'](findInput.value);
   if (e.key === 'Escape') closeFind();
 };
-$('find').querySelector('button').onclick = () => closeFind();
+$('find').querySelector('.icon').onclick = () => closeFind();
 
 /* ---------- Shortcut ---------- */
+// Jangan biarkan webview memuat ulang halaman: itu mematikan semua terminal.
+const webviewKey = (e) => e.key === 'F5' || (e.ctrlKey && !e.altKey && ['KeyR', 'KeyP', 'KeyF', 'KeyG', 'KeyS', 'KeyU', 'KeyJ'].includes(e.code));
 addEventListener('keydown', (e) => {
-  if (document.querySelector('dialog[open]')) return;
+  if (document.querySelector('dialog[open]')) { if (webviewKey(e)) e.preventDefault(); return; }
   const c = e.ctrlKey && !e.altKey, s = e.shiftKey;
   let run;
   if (drag && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return endDrag(false); }
@@ -871,6 +909,7 @@ addEventListener('keydown', (e) => {
   else if (c && !s && e.code === 'KeyT') run = () => activate('new');
   else if (c && s) run = {
     KeyT: () => reopenClosed(), KeyH: () => activate('history'), KeyW: () => askClose(state.active), KeyF: openFind, KeyJ: nextWaiting,
+    KeyP: openCommands, KeyG: openEverywhere,
     KeyA: () => $('address').focus(), Equal: () => zoom(1), Minus: () => zoom(-1),
   }[e.code];
   else if (c && /^Digit[1-9]$/.test(e.code)) {
@@ -882,9 +921,7 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'F2' && !c && !s) run = () => rename(state.active);
   else if (e.key === 'Escape' && !$('ctx').hidden) run = () => { $('ctx').hidden = true; };
   if (run) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat || e.key === 'Tab') run(); return; }
-  // Jangan biarkan webview memuat ulang halaman: itu mematikan semua terminal.
-  const inTerm = e.target.closest?.('.xterm');
-  if (!inTerm && (e.key === 'F5' || (c && ['KeyR', 'KeyP', 'KeyF', 'KeyG', 'KeyS', 'KeyU', 'KeyJ'].includes(e.code)))) e.preventDefault();
+  if (!e.target.closest?.('.xterm') && webviewKey(e)) e.preventDefault();
 }, true);
 
 /* ---------- Jendela ---------- */

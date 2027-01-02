@@ -1,5 +1,17 @@
 # Changelog
 
+## Belum dirilis
+
+### Ditambahkan
+- Kotak perintah (Ctrl+Shift+P): cari semua aksi, tab, workspace, folder, dan tema dari satu tempat.
+- Cari di semua tab (Ctrl+Shift+G): hasil dari semua terminal yang terbuka, pilih satu untuk langsung ke barisnya.
+- Workspace: simpan satu set tab beserta tata letaknya, lalu buka semuanya dengan satu klik. Percakapan AI agent dilanjutkan.
+- Komputer tidak tidur sendiri selama AI agent bekerja. Layar tetap boleh mati, dan bisa dimatikan dari menu.
+
+### Diperbaiki
+- F5 dan Ctrl+R saat kotak dialog terbuka tidak lagi memuat ulang aplikasi dan mematikan semua tab.
+- Menu tetap bisa digulir kalau jendelanya pendek.
+
 ## 0.5.0 - 2026-12-26
 
 ### Ditambahkan

@@ -61,7 +61,7 @@ function applyTheme() {
 /* ---------- Halaman Tema ---------- */
 let picking = 'background';
 
-function useTheme(id) { state.themeId = id; applyTheme(); openTheme(); save(); }
+function useTheme(id) { state.themeId = id; applyTheme(); if (!$('theme').hidden) openTheme(); save(); }
 function addTheme(name, colors) {
   const t = { id: crypto.randomUUID(), name, colors };
   state.themes.push(t);

@@ -1,4 +1,5 @@
 """Status Claude Code lewat hooks, dengan `claude` tiruan: tanpa akun dan tanpa jaringan."""
+import ctypes
 from drive import *
 
 ID, ID2 = str(uuid.uuid4()), str(uuid.uuid4())
@@ -141,6 +142,36 @@ a.js('state.notify=false')
 ring('false', 'selesai')
 ok('notifikasi bisa dimatikan', len(notes()) == 3 and not a.js(f'live.get({J(tab)}).toast'))
 a.js('state.notify=true')
+ring('false', 'selesai')
+
+# Cegah tidur: dibaca dari status daya Windows, bukan dari aplikasinya. Bit 1 = sistem harus tetap menyala.
+def system_required():
+    v = ctypes.c_ulong()
+    ctypes.windll.powrprof.CallNtPowerInformation(16, None, 0, ctypes.byref(v), 4)
+    return bool(v.value & 1)
+
+
+# lastWork=0 melewati masa tenggang semenit setelah agent selesai.
+ring('false', 'diam')
+a.js('lastWork=0;stayAwake()')
+if not a.wait(lambda: not system_required(), 5):
+    print('LEWAT cegah tidur: aplikasi lain sedang menahan komputer ini tetap menyala')
+else:
+    ring('false', 'kerja')
+    ok('agent bekerja: komputer dijaga menyala', a.wait(system_required, 3))
+    ring('false', 'izin')
+    time.sleep(1)
+    ok('jeda singkat tidak melepasnya', system_required())
+    a.js('lastWork=Date.now()-61000')
+    ok('agent berhenti: boleh tidur', a.wait(lambda: not system_required(), 3))
+    a.js('state.awake=false')
+    ring('false', 'kerja')
+    time.sleep(1)
+    ok('cegah tidur bisa dimatikan', not system_required())
+    a.js('state.awake=true')
+    ok('dinyalakan lagi saat agent masih bekerja', a.wait(system_required, 3))
+ring('false', 'diam')
+ok('tab PowerShell tidak dihitung', a.js(f"(()=>{{lastWork=0;stayAwake();const l=live.get({J(other)});l.working=true;stayAwake();const r=!awake;l.working=false;return r}})()"))
 ring('false', 'selesai')
 a.js(f"window.__TAURI__.event.emit('toast-klik',{J(tab)})")
 ok('klik notifikasi membuka tab', a.wait(lambda: a.js(f'state.active==={J(tab)} && !live.get({J(tab)}).toast'), 5))

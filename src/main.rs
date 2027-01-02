@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agents;
+mod awake;
 mod folders;
 mod hooks;
 mod pty;
@@ -147,6 +148,7 @@ fn main() {
             open_url,
             agents::agents_installed,
             agents::codex_id,
+            awake::keep_awake,
             folders::agent_folders,
             folders::agent_history,
             folders::dir_exists,
