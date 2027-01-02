@@ -40,8 +40,14 @@ function toast(msg) {
   toastTimer = setTimeout(() => { $('toast').hidden = true; }, 4500);
 }
 
-function ask(text, yes) {
-  const d = $('ask');
+// tabs: tab yang terkena akibatnya, bisa dilihat rinciannya. Klik salah satu = batal dan pindah ke tab itu.
+function ask(text, yes, tabs = []) {
+  const d = $('ask'), more = d.querySelector('details');
+  more.hidden = !tabs.length;
+  more.open = false;
+  more.replaceChildren(el('summary', {}, 'Lihat tab yang bekerja'), ...tabs.map((t) => el('button', {
+    className: 'row', title: `${t.now}\nKlik untuk membatalkan dan pindah ke tab ini`, onclick: () => { d.close('no'); activate(t.id); },
+  }, kindEl(t.agent), el('b', {}, label(t)), el('span', { className: 'path' }, `${groupOf(t.id).name || base(groupOf(t.id).cwd)} · ${statusText(t) || 'masih ada output'}`))));
   d.querySelector('p').textContent = text;
   d.querySelector('.primary').textContent = yes;
   d.returnValue = 'no';
@@ -49,7 +55,7 @@ function ask(text, yes) {
   d.querySelector('.primary').focus();
   return new Promise((done) => { d.onclose = () => done(d.returnValue === 'yes'); });
 }
-for (const b of $('ask').querySelectorAll('button')) b.onclick = () => $('ask').close(b.value);
+for (const b of $('ask').querySelectorAll('div > button')) b.onclick = () => $('ask').close(b.value);
 
 const SUPPORT_URL = 'https://saweria.co/bimouw';
 function openSupport() { $('support').showModal(); $('support').querySelector('.primary').focus(); }
@@ -437,7 +443,7 @@ const asking = (t) => live.get(t.id)?.status === 'izin';
 // Izin tetap menunggu walaupun tabnya sudah sempat dilihat.
 const wantsYou = (t) => live.get(t.id)?.waiting || (asking(t) && !(focused && isShown(t.id)));
 const busy = (l) => !!l && (l.working || l.status === 'izin');
-const busyCount = () => [...live.values()].filter(busy).length;
+const busyTabs = () => allTabs().filter((t) => busy(live.get(t.id)));
 const statusText = (t) => {
   const s = { kerja: 'sedang bekerja', izin: 'menunggu jawabanmu', selesai: 'selesai', gagal: 'berhenti karena error' }[live.get(t.id)?.status];
   return s ? `${agentName(t)} ${s}` : '';
@@ -930,8 +936,8 @@ $('max').onclick = () => win.toggleMaximize();
 $('close').onclick = () => win.close();
 win.onCloseRequested(async (e) => {
   e.preventDefault();
-  const n = busyCount();
-  if (n && !(await ask(`${n} tab masih bekerja. Tutup PowerTabs? Semua tab akan kembali saat dibuka lagi.`, 'Tutup'))) return;
+  const tabs = busyTabs();
+  if (tabs.length && !(await ask(`${tabs.length} tab masih bekerja. Tutup PowerTabs? Semua tab akan kembali saat dibuka lagi.`, 'Tutup', tabs))) return;
   saveNow();
   quitting = true;
   await saving;

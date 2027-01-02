@@ -100,6 +100,11 @@ dialog::backdrop { background: #0008; }
 dialog p { margin: 0 0 18px; }
 dialog:where(:not(#palette)) div { display: flex; justify-content: flex-end; gap: 8px; }
 dialog button { padding: 7px 16px; border-radius: 16px; border: 1px solid var(--line); }
+#ask details { margin: -6px 0 18px; }
+#ask summary { width: fit-content; padding: 2px 4px; border-radius: 6px; color: var(--muted); } #ask summary:hover { color: var(--text); }
+#ask details[open] { max-height: 45vh; overflow-y: auto; } #ask details[open] summary { margin-bottom: 4px; }
+#ask .row { width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; text-align: left; }
+#ask .row b { max-width: 55%; overflow: hidden; text-overflow: ellipsis; }
 dialog .primary { background: var(--wait); border-color: var(--wait); color: var(--onwait); font-weight: 600; }
 ::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 5px; }
 #history > input { width: 100%; padding: 8px 14px; border: 0; border-radius: 17px; background: var(--bar); user-select: text; }

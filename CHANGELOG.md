@@ -1,5 +1,13 @@
 # Changelog
 
+## Belum dirilis
+
+### Ditambahkan
+- Konfirmasi saat menutup PowerTabs atau memasang pembaruan bisa menampilkan tab mana yang masih bekerja. Klik salah satu untuk membatalkan dan pindah ke tab itu.
+
+### Diubah
+- Di semua kotak konfirmasi, tombol utama kini di kiri dan **Batal** di kanan.
+
 ## 0.6.0 - 2027-01-02
 
 ### Ditambahkan
