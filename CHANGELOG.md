@@ -1,6 +1,6 @@
 # Changelog
 
-## Belum dirilis
+## 0.6.0 - 2027-01-02
 
 ### Ditambahkan
 - Kotak perintah (Ctrl+Shift+P): cari semua aksi, tab, workspace, folder, dan tema dari satu tempat.

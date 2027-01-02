@@ -52,9 +52,15 @@ Simpan satu set tab beserta tata letaknya, misalnya "Toko Online" berisi Claude,
 - PowerShell kembali ke foldernya, tetapi perintah seperti `npm run dev` perlu dijalankan lagi.
 - Klik kanan workspace untuk mengganti nama, menutup semua tabnya, atau menghapusnya. Simpan dengan nama yang sama untuk memperbarui isinya.
 
+![Workspace di halaman tab baru](docs/tab-baru.png)
+
 ### Cari apa saja
 - **Ctrl+Shift+P** membuka kotak perintah: semua aksi, tab, workspace, folder, dan tema dalam satu pencarian.
 - **Ctrl+Shift+G** mencari teks di semua terminal yang terbuka. Pilih hasilnya untuk langsung ke tab dan barisnya.
+
+| Kotak perintah | Cari di semua tab |
+|---|---|
+| ![Kotak perintah](docs/kotak-perintah.png) | ![Cari di semua tab](docs/cari-semua-tab.png) |
 
 ### Berbagai AI agent
 Agent yang terpasang dikenali sendiri dan muncul di halaman tab baru, menu klik kanan, dan layar terbagi, masing-masing dengan ikon dan warnanya. Agent yang diketik langsung di terminal juga dikenali. Kalau punya lebih dari satu, pilih yang dibuka **Ctrl+Enter** dari menu.
